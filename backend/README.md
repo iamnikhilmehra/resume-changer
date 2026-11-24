@@ -22,7 +22,7 @@ Sign-up mails are printed in the log, with their links.
 
 | Optional program | What it adds |
 |---|---|
-| LibreOffice | PDF previews of uploaded Word files, PDF downloads of resumes that keep their own design, and old `.doc` uploads |
+| LibreOffice | PDFs that keep the user's own Word design, PDF views of uploaded Word files, and old `.doc` uploads. Without it, those PDFs use a template and say so |
 | LaTeX | PDFs from templates. Without it, only Word downloads are offered |
 
 ## For the frontend

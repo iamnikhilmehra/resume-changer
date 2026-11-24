@@ -39,9 +39,15 @@ def preview_result(rev: int, made: Render, before: int | None) -> dict[str, Any]
             "rev": rev,
             "pdf_url": file_url(made.file_id),
             "page_count": made.page_count,
-            "warnings": made.warnings + making.page_count_warning(before, made.page_count),
+            "warnings": _warnings(made, before),
         },
     }
+
+
+def _warnings(made: Render, before: int | None) -> list[dict[str, str]]:
+    if making.has_replaced_design(made):
+        return made.warnings  # its pages belong to another design
+    return made.warnings + making.page_count_warning(before, made.page_count)
 
 
 def latest_page_count(run_db, resume: Resume) -> int | None:
@@ -74,7 +80,7 @@ def export_result(resume: Resume, number: int, format: str, made: Render, before
             "filename": making.download_name(resume.title, number, format),
             "format": format,
             "page_count": made.page_count,
-            "warnings": made.warnings + making.page_count_warning(before, made.page_count),
+            "warnings": _warnings(made, before),
             "expires_at": expires.isoformat().replace("+00:00", "Z"),
         },
     }
@@ -88,7 +94,7 @@ def make_export(run: Run) -> dict[str, Any]:
     if version is None:
         raise TaskFailed("not_found", "This version was deleted.")
     made = _make(run, resumes.version_design(resume, version), format)
-    if made.page_count and version.page_count is None:
+    if made.page_count and version.page_count is None and not making.has_replaced_design(made):
         version.page_count = made.page_count
     file = run.db.get_one(File, made.file_id)
     file.filename = making.download_name(resume.title, number, format)

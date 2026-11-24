@@ -5,11 +5,14 @@ import io
 import pytest
 from docx import Document
 from docx.shared import Pt
+from sqlalchemy import text
 
 from app.content.models import ResumeContent
 from app.documents.convert import ConvertError, LibreOffice
 from app.documents.docx_export import export_docx
 from app.documents.docx_reader import read_docx
+from app.documents.pdf import read_pdf
+from app.latex.compile import find_pdflatex
 from app.tasks.worker import Worker
 from tests import docx_samples
 from tests.conftest import ORIGIN, error_code
@@ -20,6 +23,8 @@ from tests.test_imports import get as get_import
 from tests.test_resumes import create, save
 from tests.test_tailoring import HIDE, REWRITE, ScriptedAI, add_job, apply, begin, decide, draft
 from tests.test_tailoring import get as get_tailoring
+
+needs_latex = pytest.mark.skipif(not find_pdflatex(""), reason="LaTeX is not installed")
 
 
 class StubConverter:
@@ -145,15 +150,90 @@ def test_changes_that_could_not_be_placed_are_reported(client, worker, own_file)
     assert warning["code"] == "change_not_placed" and "headline" in warning["message"]
 
 
-def test_without_a_converter_only_word_is_offered(client, own_file):
-    version = client.get(f"/resumes/{own_file['id']}/versions/1").json()["version"]
-    assert version["available_formats"] == ["docx"]
+# --- every resume can be downloaded as PDF and as Word
 
 
-def test_a_preview_without_a_converter_fails_clearly(client, worker, own_file):
-    response = client.post(f"/resumes/{own_file['id']}/preview", json={"rev": own_file["working"]["rev"]})
+def formats(client, resume, number=1):
+    return client.get(f"/resumes/{resume['id']}/versions/{number}").json()["version"]["available_formats"]
+
+
+def make_preview(client, worker, resume, rev=None):
+    rev = rev or resume["working"]["rev"]
+    response = client.post(f"/resumes/{resume['id']}/preview", json={"rev": rev})
     worker.run_all()
-    task = client.get(f"/tasks/{response.json()['task']['id']}").json()["task"]
+    return client.get(f"/tasks/{response.json()['task']['id']}").json()["task"]
+
+
+@needs_latex
+def test_every_resume_offers_pdf_and_word(client, ctx, own_file):
+    template = create(client, client.get("/templates").json()["items"][0]["id"])
+    assert formats(client, template) == ["pdf", "docx"]
+    assert formats(client, own_file) == ["docx", "pdf"]
+    ctx.converter = StubConverter()
+    assert formats(client, own_file) == ["docx", "pdf"]
+
+
+@needs_latex
+def test_without_a_converter_the_pdf_uses_a_template_and_says_so(client, worker, own_file):
+    task = export(client, worker, own_file, "pdf")
+    made = task["result"]["file"]
+    assert [w["code"] for w in made["warnings"]] == ["design_replaced"]
+    assert made["filename"].endswith(".pdf") and made["page_count"] == 1
+    words = read_pdf(download(client, task)).text
+    assert "Asha Rao" in words and "Worked on database performance" in words
+
+
+@needs_latex
+def test_a_preview_without_a_converter_works_and_says_so(client, worker, own_file):
+    task = make_preview(client, worker, own_file)
+    assert task["status"] == "succeeded"
+    assert [w["code"] for w in task["result"]["preview"]["warnings"]] == ["design_replaced"]
+
+
+@needs_latex
+def test_the_word_download_still_has_the_users_design(client, worker, own_file):
+    export(client, worker, own_file, "pdf")
+    task = export(client, worker, own_file, "docx")
+    assert task["result"]["file"]["warnings"] == []
+    assert Document(io.BytesIO(download(client, task))).tables
+
+
+@needs_latex
+def test_the_real_design_is_used_as_soon_as_there_is_a_converter(client, ctx, worker, own_file):
+    """The replaced PDF made earlier must not be reused, in either direction."""
+    replaced = download(client, export(client, worker, own_file, "pdf"))
+    ctx.converter = StubConverter()
+    real = export(client, worker, own_file, "pdf")
+    assert download(client, real) == ctx.converter.pdf
+    assert real["result"]["file"]["warnings"] == []
+    ctx.converter = None
+    assert download(client, export(client, worker, own_file, "pdf")) == replaced
+
+
+@needs_latex
+def test_pages_of_a_replaced_design_are_not_compared_or_remembered(client, ctx, worker, own_file):
+    """They belong to another design, so "it is longer now" would be wrong."""
+    with ctx.engine.begin() as connection:
+        connection.execute(text("UPDATE resume_versions SET page_count = 1"))
+    content = own_file["working"]["content"]
+    summary = next(s for s in content["sections"] if s["type"] == "summary")
+    content["sections"] += [
+        summary | {"id": f"00000000-0000-4000-8000-00000000000{n}", "text": "A long line of text. " * 70}
+        for n in range(8)
+    ]
+    assert save_own(client, own_file, content).status_code == 200
+    client.post(f"/resumes/{own_file['id']}/versions", json={"note": None})
+    made = export(client, worker, own_file, "pdf", 2)["result"]["file"]
+    assert made["page_count"] > 1
+    assert [w["code"] for w in made["warnings"]] == ["design_replaced"]
+    version = client.get(f"/resumes/{own_file['id']}/versions/2").json()["version"]
+    assert version["page_count"] is None
+
+
+def test_with_neither_program_only_word_is_offered_and_the_preview_fails_clearly(client, ctx, worker, own_file):
+    ctx.compiler = None
+    assert formats(client, own_file) == ["docx"]
+    task = make_preview(client, worker, own_file)
     assert (task["status"], task["error"]["code"]) == ("failed", "pdf_unavailable")
 
 

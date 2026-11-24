@@ -1,6 +1,6 @@
 # Resume Changer project guide
 
-**Draft 4, 24 November 2026**
+**Draft 5, 25 November 2026**
 
 This guide is for the frontend developer. It covers what the app does, which screens it needs, and how the frontend talks to the backend.
 
@@ -428,7 +428,7 @@ A failed task can also have `not_found`, `file_unreadable`, `unsupported_file`, 
 | Code | When | What the UI should do |
 |---|---|---|
 | `superseded` | A newer preview replaced this one | Ignore it |
-| `pdf_unavailable` | This backend cannot make that PDF | Offer the Word download |
+| `pdf_unavailable` | This backend cannot make PDFs at all | Offer the Word download |
 | `no_requirements` | The job description lists nothing to match | Ask for a fuller text |
 
 Work that fails because of us or the file gives the monthly use back, up to five times a month of each kind. Deleting something while it is being worked on does not.
@@ -662,12 +662,19 @@ type ExportFile = {
 };
 
 type Warning = {
-  code: "page_count_increased" | "text_order_suspect" | "characters_replaced" | "change_not_placed";
+  code:
+    | "page_count_increased"
+    | "text_order_suspect"
+    | "characters_replaced"
+    | "change_not_placed"
+    | "design_replaced";
   message: string;
 };
 
 type JobRef = { id: ID; company: string | null; role_title: string | null };
 ```
+
+Every resume can be downloaded as PDF and as Word. Show a button for each entry in `available_formats`, so a backend that cannot make one does not offer it.
 
 To show an older version as a PDF, ask for a `pdf` export and open the file's `url` without `?download=1`. Offer it only when `available_formats` includes `pdf`; otherwise show the fields. Ask again each time instead of storing the `url`. An unchanged version reuses its finished file.
 
@@ -677,6 +684,7 @@ To show an older version as a PDF, ask for a `pdf` export and open the file's `u
 | `text_order_suspect` | Text read back from the PDF came out in the wrong order, so an employer's system may misread it |
 | `characters_replaced` | Some characters, such as emoji, could not be printed |
 | `change_not_placed` | A change could not be put into the user's own Word file. The message lists which |
+| `design_replaced` | The PDF uses a template, because this backend has no LibreOffice to turn the user's own Word design into a PDF. The Word download has their design. Show this before the download |
 
 In the user's own Word file, these changes cannot be placed: dates, links, a new entry or section, and a new order of entries or sections. Text edits, hiding, and adding or reordering bullets work.
 
@@ -921,11 +929,12 @@ Milestone 6. These endpoints will be added here before that milestone starts. Th
 - FastAPI and PostgreSQL for the backend.
 - Applying a tailoring creates a separate tailored copy, so the base resume stays as it was.
 - Login uses cookies, and the editor saves a working copy by itself.
+- Every resume can be downloaded as PDF and as Word. A Word upload can keep its own design, and users who prefer a template can choose one.
 - Five tailorings per user per month.
+- The code is under the MIT license, and so is anything added to the repository.
 
 **Assumed, and built this way**
 
-- A Word upload can come back as the user's own file with the text changed. Users who prefer a template can choose one.
 - Ten uploads and summaries per user per month.
 - Google sign-in is available once its keys are set.
 
@@ -950,3 +959,4 @@ Milestone 6. These endpoints will be added here before that milestone starts. Th
 | 24 November 2026 | Draft 2: backend built for milestones 2 to 5 and 7, and LaTeX reading. New error and warning codes. LaTeX uploads accepted |
 | 24 November 2026 | Draft 3: confirming an email needs the password. Google sign-in only for addresses Google runs. Names cannot hold links |
 | 24 November 2026 | Draft 4: saved API description, test accounts, cookie details, and how to show an older version |
+| 25 November 2026 | Draft 5: every resume offers PDF and Word. New warning `design_replaced`. MIT license |

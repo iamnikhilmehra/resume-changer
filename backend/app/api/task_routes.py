@@ -23,7 +23,9 @@ TaskStep = Literal[
     "checking_facts",
 ]
 ExportFormat = Literal["pdf", "docx", "tex"]
-WarningCode = Literal["page_count_increased", "text_order_suspect", "characters_replaced", "change_not_placed"]
+WarningCode = Literal[
+    "page_count_increased", "text_order_suspect", "characters_replaced", "change_not_placed", "design_replaced"
+]
 
 
 class ErrorOut(Out):

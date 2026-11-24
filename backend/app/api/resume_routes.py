@@ -332,7 +332,7 @@ def make_preview(resume_id: uuid.UUID, body: RevBody, user: CurrentUser, ctx: Ct
         )
         .execution_options(synchronize_session=False)
     )
-    made = making.find(db, resumes.working_design(resume), "pdf")
+    made = making.find(db, ctx, resumes.working_design(resume), "pdf")
     if made and resume.thumbnail_file_id:
         before = handlers.latest_page_count(db, resume)
         task = queue.already_done(db, user.id, "preview", handlers.preview_result(resume.working_rev, made, before))
