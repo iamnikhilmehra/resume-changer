@@ -31,7 +31,9 @@ def test_signup_emails_a_link_to_the_frontend_and_verifying_signs_in(anonymous, 
     assert f"{ORIGIN}/verify-email?token=" in mailer.sent[-1].text
     assert anonymous.get("/me").status_code == 401
 
-    verified = anonymous.post("/auth/verify-email", json={"token": mailer.token_for("asha@example.com")})
+    verified = anonymous.post(
+        "/auth/verify-email", json={"token": mailer.token_for("asha@example.com"), "password": PASSWORD}
+    )
     assert verified.json()["user"]["email"] == "asha@example.com"
     assert anonymous.get("/me").json()["user"]["name"] == "Asha Rao"
 
@@ -57,14 +59,12 @@ def test_signing_up_again_with_a_used_email_looks_the_same_but_changes_nothing(p
     assert login(anonymous, password="attacker password").status_code == 401
 
 
-def test_a_second_signup_before_verifying_replaces_the_first(anonymous, mailer):
+def test_someone_who_signed_up_before_you_cannot_get_into_your_account(anonymous, mailer):
     """Someone else may have typed this address first; their password must not survive."""
     anonymous.post("/auth/signup", json={**SIGNUP, "password": "attacker password"})
-    stale = mailer.token_for("asha@example.com")
     anonymous.post("/auth/signup", json=SIGNUP)
-
-    assert error_code(anonymous.post("/auth/verify-email", json={"token": stale})) == "link_expired"
-    anonymous.post("/auth/verify-email", json={"token": mailer.token_for("asha@example.com")})
+    body = {"token": mailer.token_for("asha@example.com"), "password": PASSWORD}
+    assert anonymous.post("/auth/verify-email", json=body).status_code == 200
     assert error_code(login(anonymous, password="attacker password")) == "invalid_credentials"
 
 
@@ -76,8 +76,8 @@ def test_email_case_does_not_create_a_second_account(people, anonymous):
 def test_verification_link_works_once(anonymous, mailer):
     anonymous.post("/auth/signup", json=SIGNUP)
     token = mailer.token_for("asha@example.com")
-    assert anonymous.post("/auth/verify-email", json={"token": token}).status_code == 200
-    again = anonymous.post("/auth/verify-email", json={"token": token})
+    assert anonymous.post("/auth/verify-email", json={"token": token, "password": PASSWORD}).status_code == 200
+    again = anonymous.post("/auth/verify-email", json={"token": token, "password": PASSWORD})
     assert (again.status_code, error_code(again)) == (422, "link_expired")
 
 
@@ -85,7 +85,9 @@ def test_verification_link_expires(anonymous, mailer, ctx):
     anonymous.post("/auth/signup", json=SIGNUP)
     with ctx.engine.begin() as connection:
         connection.execute(text("UPDATE email_tokens SET expires_at = now() - interval '1 second'"))
-    response = anonymous.post("/auth/verify-email", json={"token": mailer.token_for("asha@example.com")})
+    response = anonymous.post(
+        "/auth/verify-email", json={"token": mailer.token_for("asha@example.com"), "password": PASSWORD}
+    )
     assert error_code(response) == "link_expired"
 
 
@@ -293,7 +295,7 @@ class FakeGoogle:
             "iss": "https://accounts.google.com",
             "aud": "test-client",
             "sub": "google-123",
-            "email": "asha@example.com",
+            "email": "asha@gmail.com",
             "email_verified": True,
             "name": "Asha Rao",
         } | claims
@@ -320,11 +322,11 @@ def test_google_sign_in_creates_an_account(anonymous, ctx):
     done = google_round_trip(anonymous, ctx, FakeGoogle(), "/resumes")
     assert done.headers["location"] == f"{ORIGIN}/resumes"
     user = anonymous.get("/me").json()["user"]
-    assert (user["email"], user["has_password"]) == ("asha@example.com", False)
+    assert (user["email"], user["has_password"]) == ("asha@gmail.com", False)
 
 
 def test_google_sign_in_joins_an_existing_verified_account(people, anonymous, ctx):
-    owner = people.sign_up("asha@example.com")
+    owner = people.sign_up("asha@gmail.com")
     google_round_trip(anonymous, ctx, FakeGoogle())
     assert anonymous.get("/me").json()["user"]["id"] == owner.get("/me").json()["user"]["id"]
 
@@ -332,9 +334,10 @@ def test_google_sign_in_joins_an_existing_verified_account(people, anonymous, ct
 def test_google_sign_in_drops_a_password_set_before_the_email_was_verified(anonymous, people, ctx):
     """Otherwise an attacker could sign up with the address first and keep a way in."""
     attacker = people.new_client()
-    attacker.post("/auth/signup", json={**SIGNUP, "password": "attacker password"})
+    attacker.post("/auth/signup", json={**SIGNUP, "email": "asha@gmail.com", "password": "attacker password"})
     google_round_trip(anonymous, ctx, FakeGoogle())
-    assert error_code(login(attacker, password="attacker password")) == "invalid_credentials"
+    response = login(attacker, email="asha@gmail.com", password="attacker password")
+    assert error_code(response) == "invalid_credentials"
 
 
 @pytest.mark.parametrize(

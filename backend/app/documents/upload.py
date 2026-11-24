@@ -7,6 +7,7 @@ from pathlib import PurePath
 import olefile
 from lxml import etree
 
+from app.documents.docx_safety import check_outside_content, unsupported
 from app.documents.docx_text import UnreadableDocx, open_docx
 from app.documents.latex_reader import MAX_TEX, has_document
 from app.documents.pdf import UnreadablePdf, read_pdf
@@ -16,10 +17,6 @@ ACCEPTED = ("docx", "doc", "pdf", "tex", "zip")
 MAX_ENTRIES = 3000
 MAX_UNPACKED = 100 * 1024 * 1024
 MAX_PAGES = 15
-
-
-def unsupported(message: str) -> ApiError:
-    return ApiError(415, "unsupported_file", message)
 
 
 def unreadable(message: str) -> ApiError:
@@ -101,21 +98,10 @@ def _check_docx(data: bytes) -> None:
                 raise unsupported("This is not a Word .docx file.")
             if any(name.endswith("vbaproject.bin") for name in names):
                 raise unsupported("This file contains macros. Save it without them and try again.")
-            for entry in entries:
-                if entry.filename.lower().endswith(".rels"):
-                    _check_links(archive.read(entry))
+            check_outside_content(archive)
     except (zipfile.BadZipFile, etree.XMLSyntaxError, NotImplementedError, OSError) as error:
         raise unreadable("We could not open this file. It may be damaged.") from error
     try:
         open_docx(data)
     except UnreadableDocx as error:
         raise unreadable("We could not open this file. It may be damaged.") from error
-
-
-def _check_links(data: bytes) -> None:
-    """Links people can click are fine. Anything Word would fetch by itself is not."""
-    parser = etree.XMLParser(resolve_entities=False, no_network=True)
-    for relation in etree.fromstring(data, parser):
-        outside = relation.get("TargetMode") == "External"
-        if outside and not relation.get("Type", "").endswith("/hyperlink"):
-            raise unsupported("This file loads content from another place. Save it as a PDF and upload that instead.")

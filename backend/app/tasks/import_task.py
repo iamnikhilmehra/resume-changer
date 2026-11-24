@@ -15,6 +15,8 @@ from app.documents.docx_reader import DocxParagraph, read_docx
 from app.documents.docx_text import UnreadableDocx
 from app.documents.latex_reader import UnreadableLatex, read_tex, read_zip
 from app.documents.pdf import UnreadablePdf, read_pdf
+from app.documents.upload import check_upload
+from app.errors import ApiError
 from app.making import MEDIA_TYPES
 from app.models import File, Import
 from app.storage import save_file
@@ -141,9 +143,14 @@ def _doc_to_docx(ctx: AppContext, data: bytes) -> bytes:
     if ctx.converter is None:
         raise unreadable("Old .doc files cannot be read here. Save it as .docx or PDF and try again.")
     try:
-        return ctx.converter.convert(data, "doc", "docx")
+        made = ctx.converter.convert(data, "doc", "docx")
     except ConvertError as error:
         raise unreadable("We could not open this Word file.") from error
+    try:
+        check_upload("resume.docx", made)  # an old file can hide the same things as a new one
+    except ApiError as error:
+        raise TaskFailed(error.code, error.message) from error
+    return made
 
 
 def _preview(run: Run, data: bytes) -> dict[str, Any]:

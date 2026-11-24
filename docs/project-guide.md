@@ -1,6 +1,6 @@
 # Resume Changer project guide
 
-**Draft 2, 24 November 2026**
+**Draft 3, 24 November 2026**
 
 This guide is for the frontend developer. It covers what the app does, which screens it needs, and how the frontend talks to the backend.
 
@@ -131,7 +131,7 @@ export default {
 |---|---|---|---|
 | `/` | Landing page | `GET /templates` | 2 |
 | `/signup`, `/login` | Account access, including Google | `/auth/*` | 2 |
-| `/verify-email`, `/reset-password` | Opened from email links with `?token=` | `/auth/*` | 2 |
+| `/verify-email`, `/reset-password` | Opened from email links with `?token=`. Both ask for a password: the one chosen at sign-up, or a new one | `/auth/*` | 2 |
 | `/forgot-password` | Ask for a reset link | `/auth/forgot-password` | 2 |
 | `/dashboard` | Resumes, uploads waiting to be checked, usage left this month | `GET /resumes`, `GET /imports?status=needs_review`, `GET /me` | 2 |
 | `/new` | Choose: upload, summary, or blank | `POST /imports`, `POST /resumes` | 2 |
@@ -390,7 +390,7 @@ type ErrorResponse = { error: ApiError };
 | HTTP | Code | When | What the UI should do |
 |---|---|---|---|
 | 401 | `not_signed_in` | No session, or it expired | Go to login, keep unsaved text |
-| 401 | `invalid_credentials` | Wrong email or password | Show the message on the form |
+| 401 | `invalid_credentials` | Wrong email or password, also when confirming an email | Show the message on the form |
 | 400 | `bad_request` | The request could not be read | Treat as a bug |
 | 403 | `forbidden_origin` | The change came from another site's address | Treat as a bug |
 | 403 | `email_not_verified` | Right password, email not confirmed | Offer to resend the email |
@@ -409,7 +409,7 @@ type ErrorResponse = { error: ApiError };
 | 500 | `server_error` | Our fault | Offer retry, show `request_id` |
 | 503 | `ai_unavailable` | The AI service is down | Offer retry |
 
-A failed task can also have `not_found`, `file_unreadable`, `ai_unavailable` or `server_error`, and these, which appear only there:
+A failed task can also have `not_found`, `file_unreadable`, `unsupported_file`, `ai_unavailable` or `server_error`, and these, which appear only there:
 
 | Code | When | What the UI should do |
 |---|---|---|
@@ -417,7 +417,7 @@ A failed task can also have `not_found`, `file_unreadable`, `ai_unavailable` or 
 | `pdf_unavailable` | This backend cannot make that PDF | Offer the Word download |
 | `no_requirements` | The job description lists nothing to match | Ask for a fuller text |
 
-Work that fails does not count against the monthly limit.
+Work that fails because of us or the file gives the monthly use back, up to five times a month of each kind. Deleting something while it is being worked on does not.
 
 ### Tasks
 
@@ -462,12 +462,12 @@ type TaskResult =
 
 ### Account
 
-Email links open frontend pages: `/verify-email?token=...` and `/reset-password?token=...`. The page reads the token and sends it to the API. In local development the backend prints these links in its log.
+Email links open frontend pages: `/verify-email?token=...` and `/reset-password?token=...`. The page reads the token, asks for the password, and sends both to the API. Confirming needs the password because anyone can sign up with someone else's address, and all the links reach the owner's mailbox. A wrong password gives `invalid_credentials` and does not use up the link. In local development the backend prints these links in its log.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | POST | `/auth/signup` | `{ name, email, password }` | `202`, always. Show "Check your email". |
-| POST | `/auth/verify-email` | `{ token }` | `{ user }` and signs in |
+| POST | `/auth/verify-email` | `{ token, password }`, the password chosen at sign-up | `{ user }` and signs in |
 | POST | `/auth/resend-verification` | `{ email }` | `202`, always |
 | POST | `/auth/login` | `{ email, password }` | `{ user }` |
 | POST | `/auth/logout` | None | `204` |
@@ -478,7 +478,9 @@ Email links open frontend pages: `/verify-email?token=...` and `/reset-password?
 | PATCH | `/me` | `{ name }` | `{ user }` |
 | DELETE | `/me` | `{ confirm_email }` | `204`. Deletes the account and all its data. |
 
-"Always" means the response is the same whether or not the email has an account, so nobody can use it to find out who has signed up. Passwords are 10 to 128 characters.
+"Always" means the response is the same whether or not the email has an account, so nobody can use it to find out who has signed up. Passwords are 10 to 128 characters. Names are 1 to 100 characters, without links or the symbols `< > @ / \`.
+
+Google sign-in works for Gmail addresses and for companies that use Google. Other addresses end at `google_failed`, so suggest signing up with a password there.
 
 ```ts
 type User = {
@@ -521,7 +523,7 @@ type Template = {
 
 ### Imports
 
-Files can be up to 8 MB: `.docx`, `.doc`, `.pdf`, `.tex`, or a `.zip` from Overleaf. Files with macros or a password are refused. `.doc` needs LibreOffice on the backend.
+Files can be up to 8 MB: `.docx`, `.doc`, `.pdf`, `.tex`, or a `.zip` from Overleaf. Files with macros, a password, or content that loads from elsewhere are refused. `.doc` needs LibreOffice on the backend.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
@@ -753,7 +755,7 @@ type Suggestion = SuggestionBase &
 
 type SuggestionFlag = {
   code: "new_number" | "new_skill" | "new_organization" | "new_claim";
-  text: string; // the exact words to highlight in "after"
+  text: string; // the words to highlight in "after"; show the flag even if they are not found there
   message: string;
 };
 ```
@@ -930,3 +932,4 @@ Milestone 6. These endpoints will be added here before that milestone starts. Th
 |---|---|
 | 24 November 2026 | Draft 1 |
 | 24 November 2026 | Draft 2: backend built for milestones 2 to 5 and 7, and LaTeX reading. New error and warning codes. LaTeX uploads accepted |
+| 24 November 2026 | Draft 3: confirming an email needs the password. Google sign-in only for addresses Google runs. Names cannot hold links |

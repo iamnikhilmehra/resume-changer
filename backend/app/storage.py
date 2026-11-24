@@ -27,10 +27,11 @@ class LocalStorage:
         self._root = root.resolve()
 
     def _path(self, key: str) -> Path:
-        path = (self._root / key).resolve()
-        if not path.is_relative_to(self._root):
+        # Checked as text. Resolving a path on disk gives wrong answers while its folders are being made.
+        parts = key.split("/")
+        if any(part in ("", ".", "..") for part in parts) or any(c in key for c in (chr(92), ":", chr(0))):
             raise ValueError("The key leaves the storage folder")
-        return path
+        return self._root.joinpath(*parts)
 
     def put(self, key: str, data: bytes) -> None:
         path = self._path(key)

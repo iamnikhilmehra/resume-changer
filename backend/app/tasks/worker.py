@@ -32,6 +32,9 @@ from app.tasks import queue
 from app.tasks.queue import Claim
 
 log = logging.getLogger(__name__)
+# Failures that are not the user's doing. Deleting something while it is worked on is not among them.
+REFUNDED = {"server_error", "ai_unavailable", "file_unreadable", "unsupported_file"}
+OUR_FAULT = "Something went wrong on our side. Please try again."
 
 
 class TaskFailed(Exception):
@@ -116,9 +119,7 @@ class Worker:
             self._fail(claimed, problem)
         except Exception:
             log.exception("Task %s (%s) failed", claimed.task_id, claimed.kind)
-            self._retry_or_fail(
-                claimed, TaskFailed("server_error", "Something went wrong on our side. Please try again.")
-            )
+            self._retry_or_fail(claimed, TaskFailed("server_error", OUR_FAULT))
 
     def _retry_or_fail(self, claimed: Claim, problem: TaskFailed) -> None:
         if claimed.attempt < queue.MAX_ATTEMPTS:
@@ -132,10 +133,17 @@ class Worker:
         with self._ctx.sessions() as db:
             if not queue.mark_failed(db, claimed, error):
                 return
-            refund_usage(db, claimed.task_id)
+            if problem.code in REFUNDED:
+                refund_usage(db, claimed.task_id)
             if on_failed:
                 on_failed(db, self._ctx, claimed, error)
             db.commit()
+
+    def recover_stale(self) -> None:
+        """Deal with work whose worker died. Work that was tried too often is given up."""
+        for claimed in queue.requeue_stale(self._ctx.sessions):
+            log.error("Task %s (%s) kept stopping its worker", claimed.task_id, claimed.kind)
+            self._fail(claimed, TaskFailed("server_error", OUR_FAULT))
 
     # --- keeping going
 
@@ -170,7 +178,7 @@ class Worker:
             try:
                 for claimed in list(self._active.values()):
                     queue.heartbeat(self._ctx.sessions, claimed)
-                queue.requeue_stale(self._ctx.sessions)
+                self.recover_stale()
                 if datetime.now(UTC) >= next_clean_up:
                     next_clean_up = datetime.now(UTC) + timedelta(hours=1)
                     self.clean_up()

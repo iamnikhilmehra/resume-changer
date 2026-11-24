@@ -160,14 +160,39 @@ def check_coverage(
 # --- suggestions
 
 
-def _squash(text: str) -> str:
-    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text)).lower()
-
-
 def _message(code: str, text: str) -> str:
     if code == "new_claim":
         return f"“{text}” says more than your original text. Accept only if it is true."
     return f"{text} was not in your resume. Accept only if it is true."
+
+
+def _has_term(term: str, known: str) -> bool:
+    """Whether the words appear as whole words. "Java" is not shown by "JavaScript"."""
+    words = [re.escape(w) for w in unicodedata.normalize("NFKC", term).split()]
+    if not words:
+        return True
+    pattern = rf"(?<![\w+#&'’]){r'\s+'.join(words)}s?(?![\w+#&])"
+    return re.search(pattern, unicodedata.normalize("NFKC", known), re.IGNORECASE) is not None
+
+
+def _as_written(text: str, plain: str) -> str:
+    """The same words as they stand in the text, where lookalike letters were read as ordinary ones."""
+    read, origin = "", []
+    for index, character in enumerate(plain):
+        simple = unicodedata.normalize("NFKC", character)
+        read += simple
+        origin += [index] * len(simple)
+    at = read.find(text)
+    return plain[origin[at] : origin[at + len(text) - 1] + 1] if at != -1 and text else text
+
+
+def _shown(text: str, after: str, plain: str) -> list[str]:
+    """How a fact is named in its flag: findable in the new text if possible, but never left out."""
+    written = _as_written(text, plain)
+    if written in after:
+        return [written]
+    words = written.split()
+    return words if len(words) > 1 and all(word in after for word in words) else [written]
 
 
 def find_flags(
@@ -176,23 +201,22 @@ def find_flags(
     """Facts in the new text that the user never wrote, from plain rules and from what the AI admits."""
     plain = inline.plain(after)
     found: dict[str, tuple[str, str]] = {}
-    known_squashed = _squash(known)
     for fact in draft.added_facts:
         wanted = fact.text.strip()
-        match = re.search(re.escape(wanted), plain, re.IGNORECASE) if wanted else None
-        if match and _squash(wanted) and _squash(wanted) not in known_squashed:
-            found[match[0].lower()] = (FLAG_CODES[fact.kind], match[0])
+        if wanted and not _has_term(wanted, known):
+            match = re.search(re.escape(wanted), plain, re.IGNORECASE)
+            text = match[0] if match else one_line(wanted)[:100]
+            found[text.lower()] = (FLAG_CODES[fact.kind], text)
     ruled = facts.new_numbers(plain, known) + facts.new_terms(plain, known, keywords)
     ruled += facts.bigger_claims(plain, before)
     for fact in ruled:
         if not any(fact.text.lower() in text for text in found):
             found[fact.text.lower()] = (fact.code, fact.text)
-    flags = []
-    for code, text in found.values():
-        # The text must be findable in "after" as written, marks included.
-        pieces = [text] if text in after else [w for w in text.split() if w in after]
-        flags += [{"code": code, "text": piece, "message": _message(code, piece)} for piece in pieces]
-    return flags
+    return [
+        {"code": code, "text": shown, "message": _message(code, shown)}
+        for code, text in found.values()
+        for shown in _shown(text, after, plain)
+    ]
 
 
 @dataclass(frozen=True)
@@ -285,7 +309,7 @@ def check_suggestions(
         flags = []
         if draft.type == "rewrite":
             flags = find_flags(change["after"], change["before"], known, keywords, draft)
-        elif draft.type == "add_skill" and _squash(change["after"]) not in _squash(known):
+        elif draft.type == "add_skill" and not _has_term(change["after"], known):
             skill = change["after"]
             flags = [{"code": "new_skill", "text": skill, "message": _message("new_skill", skill)}]
         numbers = [n for n in dict.fromkeys(draft.requirements) if 1 <= n <= len(requirements)]

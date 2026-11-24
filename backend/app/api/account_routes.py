@@ -9,12 +9,12 @@ from fastapi.responses import RedirectResponse
 from pydantic import Field
 
 from app import accounts
-from app.api.common import SESSION_COOKIE, Body, Ctx, CurrentUser, Db, Email, Out, Password, Title
+from app.api.common import SESSION_COOKIE, Body, Ctx, CurrentUser, Db, Email, Out, Password, PersonName
 from app.context import AppContext
 from app.errors import invalid
 from app.google import GoogleError, authorize_url
 from app.models import User
-from app.security import new_token
+from app.security import hash_token, new_token
 from app.storage import user_folder
 
 router = APIRouter(tags=["Account"])
@@ -55,7 +55,7 @@ class Accepted(Out):
 
 
 class SignupBody(Body):
-    name: Title
+    name: PersonName
     email: Email
     password: Password
 
@@ -73,12 +73,16 @@ class LoginBody(Body):
     password: Annotated[str, Field(max_length=128)]
 
 
+class VerifyBody(TokenBody):
+    password: Annotated[str, Field(max_length=128)]
+
+
 class ResetBody(TokenBody):
     password: Password
 
 
 class NameBody(Body):
-    name: Title
+    name: PersonName
 
 
 class DeleteBody(Body):
@@ -115,12 +119,13 @@ def set_session_cookie(response: Response, ctx: AppContext, token: str) -> None:
 
 
 def mail_verify_link(ctx: AppContext, user: User, token: str) -> None:
+    """Nothing in this mail comes from the person who signed up: they may not own the address."""
     ctx.mailer.send(
         user.email,
         "Confirm your email for Resume Changer",
-        f"Hello {user.name},\n\nOpen this link within 24 hours to confirm your email:\n"
+        "Hello,\n\nOpen this link within 24 hours and enter the password you signed up with:\n"
         f"{ctx.settings.app_url}/verify-email?token={token}\n\n"
-        "If you did not sign up, ignore this mail and do not open the link.\n",
+        "If you did not sign up, ignore this mail. Nothing will happen.\n",
     )
 
 
@@ -128,7 +133,7 @@ def mail_already_registered(ctx: AppContext, user: User) -> None:
     ctx.mailer.send(
         user.email,
         "You already have a Resume Changer account",
-        f"Hello {user.name},\n\nSomeone tried to sign up with this email, which already has an account. "
+        "Hello,\n\nSomeone tried to sign up with this email, which already has an account. "
         f"If it was you, sign in here:\n{ctx.settings.app_url}/login\n\n"
         "If it was not you, nothing has changed and you can ignore this mail.\n",
     )
@@ -138,7 +143,7 @@ def mail_reset_link(ctx: AppContext, user: User, token: str) -> None:
     ctx.mailer.send(
         user.email,
         "Reset your Resume Changer password",
-        f"Hello {user.name},\n\nOpen this link within 1 hour to choose a new password:\n"
+        "Hello,\n\nOpen this link within 1 hour to choose a new password:\n"
         f"{ctx.settings.app_url}/reset-password?token={token}\n\n"
         "If you did not ask for this, ignore this mail. Your password has not changed.\n",
     )
@@ -162,8 +167,10 @@ def sign_up(body: SignupBody, request: Request, ctx: Ctx, db: Db, later: Backgro
 
 
 @router.post("/auth/verify-email")
-def verify_email(body: TokenBody, response: Response, ctx: Ctx, db: Db) -> UserResponse:
-    user = accounts.verify_email(db, body.token)
+def verify_email(body: VerifyBody, request: Request, response: Response, ctx: Ctx, db: Db) -> UserResponse:
+    ctx.limiter.check(f"verify-ip:{client_ip(request)}", 100, 900)
+    ctx.limiter.check(f"verify:{hash_token(body.token).hex()}", 10, 900)
+    user = accounts.verify_email(db, body.token, body.password)
     token = accounts.start_session(db, user, ctx.settings)
     db.commit()
     set_session_cookie(response, ctx, token)
@@ -175,9 +182,10 @@ def resend_verification(body: EmailBody, request: Request, ctx: Ctx, db: Db, lat
     ctx.limiter.check(f"resend:{client_ip(request)}", 20, 3600)
     user = accounts.find_user(db, body.email)
     if user and not user.email_verified_at and ctx.limiter.allow(f"mail:{user.email}", 5, 3600) is None:
-        token = accounts.issue_token(db, user, "verify")
+        token = accounts.resend_verification(db, user)
         db.commit()
-        later.add_task(mail_verify_link, ctx, user, token)
+        if token:
+            later.add_task(mail_verify_link, ctx, user, token)
     return Accepted()
 
 
@@ -213,7 +221,7 @@ def forgot_password(body: EmailBody, request: Request, ctx: Ctx, db: Db, later: 
     ctx.limiter.check(f"forgot:{client_ip(request)}", 20, 3600)
     user = accounts.find_user(db, body.email)
     if user and ctx.limiter.allow(f"mail:{user.email}", 5, 3600) is None:
-        token = accounts.issue_token(db, user, "reset")
+        token = accounts.issue_reset_token(db, user)
         db.commit()
         later.add_task(mail_reset_link, ctx, user, token)
     return Accepted()

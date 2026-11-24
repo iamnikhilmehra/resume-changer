@@ -74,6 +74,6 @@ def build_context(settings: Settings, *, mailer: Mailer | None = None, engine: E
         google=google,
         storage=LocalStorage(settings.storage_dir),
         compiler=LocalCompiler(pdflatex) if pdflatex else None,
-        converter=find_converter(settings.soffice_path),
+        converter=find_converter(settings),
         ai=build_ai(settings),
     )

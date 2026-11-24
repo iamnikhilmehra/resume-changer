@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # Leave empty to look on PATH and in the usual places.
     pdflatex_path: str = ""
     soffice_path: str = ""
+    # LibreOffice opens files from strangers. Set this only where it has no network and no secrets.
+    converter_is_isolated: bool = False
 
     @property
     def is_production(self) -> bool:

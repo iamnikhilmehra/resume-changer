@@ -72,7 +72,7 @@ Read the generated file before you run it.
 ## Before real users
 
 - Run the worker by itself: set `RC_RUN_WORKER_IN_API=false` and start `python -m app.tasks.worker`.
-- Run the worker in a container with no network except the database and the AI service. LibreOffice opens files that strangers upload.
+- Run LibreOffice where it has no network and no secrets, then set `RC_CONVERTER_IS_ISOLATED=true`. It opens files that strangers upload, so production leaves it off until you do.
 - Set `RC_ENV=production`. The app then refuses to start with the stand-in AI, without https, or without real mail.
 - Behind a proxy, start uvicorn with `--proxy-headers --forwarded-allow-ips <proxy address>`. Otherwise everyone shares one address and one login limit.
 - `RC_STORAGE_DIR` must be on a disk that is backed up and shared by the API and the worker.

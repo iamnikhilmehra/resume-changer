@@ -14,6 +14,7 @@ from app.models import EmailToken, LoginSession, UsageEvent, User
 from app.security import hash_password, hash_token, new_token, verify_password
 
 TOKEN_LIFETIME = {"verify": timedelta(hours=24), "reset": timedelta(hours=1)}
+MAX_REFUNDS = 5  # per kind, per month
 GOOGLE_ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
 
 
@@ -29,14 +30,31 @@ def find_user(db: Session, email: str) -> User | None:
 
 
 def sign_up(db: Session, name: str, email: str, password: str) -> tuple[User, str | None]:
-    """Create or replace an unverified account. The token is None if the email already has an account."""
+    """Start a sign-up. The token is None if the email already has a confirmed account.
+
+    The password stays with this sign-up's own link until that link is confirmed. Anyone can sign up with
+    someone else's address, before or after its owner does, and all the links arrive in the owner's mailbox.
+    """
     password_hash = hash_password(password)  # done in every case, so the timing does not tell them apart
-    user, is_new = _find_or_add(db, User(name=name, email=email, password_hash=password_hash))
+    user, _ = _find_or_add(db, User(name=name, email=email))
     if user.email_verified_at:
         return user, None
-    if not is_new:
-        user.name, user.password_hash = name, password_hash
-    return user, issue_token(db, user, "verify")
+    return user, _add_token(db, user, "verify", name, password_hash)
+
+
+def resend_verification(db: Session, user: User) -> str | None:
+    """A new link for the latest sign-up, with the same password."""
+    latest = _latest_sign_up(db, user)
+    return _add_token(db, user, "verify", latest.name, latest.password_hash) if latest else None
+
+
+def _latest_sign_up(db: Session, user: User) -> EmailToken | None:
+    return db.scalar(
+        select(EmailToken)
+        .where(EmailToken.user_id == user.id, EmailToken.purpose == "verify")
+        .order_by(EmailToken.created_at.desc(), EmailToken.id)
+        .limit(1)
+    )
 
 
 def _find_or_add(db: Session, user: User) -> tuple[User, bool]:
@@ -52,9 +70,15 @@ def _find_or_add(db: Session, user: User) -> tuple[User, bool]:
     return user, True
 
 
-def issue_token(db: Session, user: User, purpose: str) -> str:
-    """A new link replaces any earlier one for the same purpose."""
-    db.execute(delete(EmailToken).where(EmailToken.user_id == user.id, EmailToken.purpose == purpose))
+def issue_reset_token(db: Session, user: User) -> str:
+    """A new link replaces any earlier one."""
+    _drop_tokens(db, user.id, "reset")
+    return _add_token(db, user, "reset")
+
+
+def _add_token(
+    db: Session, user: User, purpose: str, name: str | None = None, password_hash: str | None = None
+) -> str:
     token = new_token()
     db.add(
         EmailToken(
@@ -62,40 +86,61 @@ def issue_token(db: Session, user: User, purpose: str) -> str:
             purpose=purpose,
             token_hash=hash_token(token),
             expires_at=now() + TOKEN_LIFETIME[purpose],
+            name=name,
+            password_hash=password_hash,
         )
     )
     return token
 
 
-def use_token(db: Session, token: str, purpose: str) -> User:
-    """Spend a link. The update itself is the check, so two requests cannot both succeed."""
+def _drop_tokens(db: Session, user_id: uuid.UUID, purpose: str) -> None:
+    db.execute(delete(EmailToken).where(EmailToken.user_id == user_id, EmailToken.purpose == purpose))
+
+
+def _link_expired() -> ApiError:
+    return ApiError(422, "link_expired", "This link has expired or was already used.")
+
+
+def verify_email(db: Session, token: str, password: str) -> User:
+    """Confirm a sign-up. It takes the link and the password of that same sign-up."""
+    sign_up = db.scalar(
+        select(EmailToken)
+        .where(
+            EmailToken.token_hash == hash_token(token),
+            EmailToken.purpose == "verify",
+            EmailToken.expires_at > func.now(),
+        )
+        .with_for_update(key_share=True)
+    )
+    if sign_up is None:
+        raise _link_expired()
+    if not verify_password(sign_up.password_hash, password):
+        raise ApiError(401, "invalid_credentials", "This is not the password you signed up with.")
+    user = db.get_one(User, sign_up.user_id)
+    user.name, user.password_hash, user.email_verified_at = sign_up.name, sign_up.password_hash, now()
+    _drop_tokens(db, user.id, "verify")
+    return user
+
+
+def reset_password(db: Session, token: str, password: str) -> None:
+    """Choose a new password. The update itself is the check, so a link cannot be used twice at once."""
     user_id = db.scalar(
         update(EmailToken)
         .where(
             EmailToken.token_hash == hash_token(token),
-            EmailToken.purpose == purpose,
+            EmailToken.purpose == "reset",
             EmailToken.used_at.is_(None),
             EmailToken.expires_at > func.now(),
         )
         .values(used_at=func.now())
         .returning(EmailToken.user_id)
     )
-    user = db.get(User, user_id) if user_id else None
-    if user is None:
-        raise ApiError(422, "link_expired", "This link has expired or was already used.")
-    return user
-
-
-def verify_email(db: Session, token: str) -> User:
-    user = use_token(db, token, "verify")
-    user.email_verified_at = user.email_verified_at or now()
-    return user
-
-
-def reset_password(db: Session, token: str, password: str) -> None:
-    user = use_token(db, token, "reset")
+    if user_id is None:
+        raise _link_expired()
+    user = db.get_one(User, user_id)
     user.password_hash = hash_password(password)
     user.email_verified_at = user.email_verified_at or now()  # the link proved they own the address
+    _drop_tokens(db, user.id, "verify")
     end_all_sessions(db, user.id)
 
 
@@ -104,15 +149,24 @@ def reset_password(db: Session, token: str, password: str) -> None:
 
 def sign_in(db: Session, email: str, password: str) -> User:
     user = find_user(db, email)
-    if not verify_password(user.password_hash if user else None, password) or user is None:
+    password_hash = user.password_hash if user else None
+    if user and user.email_verified_at is None:
+        waiting = _latest_sign_up(db, user)
+        password_hash = waiting.password_hash if waiting else None
+    if not verify_password(password_hash, password) or user is None:
         raise ApiError(401, "invalid_credentials", "Wrong email or password.")
     if user.email_verified_at is None:
         raise ApiError(403, "email_not_verified", "Please confirm your email address first.")
     return user
 
 
+def _google_runs(email: str, claims: dict[str, Any]) -> bool:
+    """Whether Google itself hands out this address. For others it only knows that it was confirmed once."""
+    return email.endswith(("@gmail.com", "@googlemail.com")) or bool(claims.get("hd"))
+
+
 def google_user(db: Session, claims: dict[str, Any], client_id: str, nonce: str) -> User | None:
-    """Find or create the account for a Google identity. None if the claims cannot be trusted."""
+    """Find or create the account for a Google identity. None if it cannot be trusted."""
     trusted = (
         claims.get("iss") in GOOGLE_ISSUERS
         and claims.get("aud") == client_id
@@ -123,18 +177,22 @@ def google_user(db: Session, claims: dict[str, Any], client_id: str, nonce: str)
     )
     if not trusted:
         return None
+    known = db.scalar(select(User).where(User.google_sub == claims["sub"]))
+    if known:
+        return known
     email = claims["email"].lower()
-    user = db.scalar(select(User).where(User.google_sub == claims["sub"])) or find_user(db, email)
-    is_new = False
-    if user is None:
-        name = (claims.get("name") or email.split("@")[0])[:120]
-        user, is_new = _find_or_add(db, User(email=email, name=name))
-    if not is_new and user.email_verified_at is None:
-        # Whoever set this password never proved they own the address.
+    if not _google_runs(email, claims):
+        return None
+    name = " ".join((claims.get("name") or email.split("@")[0]).split())[:100]
+    user, _ = _find_or_add(db, User(email=email, name=name))
+    if user.google_sub is not None:
+        return None  # the address now belongs to a different Google account
+    if user.email_verified_at is None:
+        # Whoever started a sign-up with this address never proved they own it.
         user.password_hash = None
-        end_all_sessions(db, user.id)
+        _drop_tokens(db, user.id, "verify")
+        user.email_verified_at = now()
     user.google_sub = claims["sub"]
-    user.email_verified_at = user.email_verified_at or now()
     db.flush()
     return user
 
@@ -207,8 +265,14 @@ def spend_usage(db: Session, user: User, kind: str, limit: int, task_id: uuid.UU
 
 
 def refund_usage(db: Session, task_id: uuid.UUID) -> None:
-    db.execute(
-        update(UsageEvent)
-        .where(UsageEvent.task_id == task_id, UsageEvent.refunded_at.is_(None))
-        .values(refunded_at=func.now())
+    """Give a use back. Limited each month, so failing on purpose is not a way to use the AI for free."""
+    event = db.scalar(select(UsageEvent).where(UsageEvent.task_id == task_id, UsageEvent.refunded_at.is_(None)))
+    if event is None:
+        return
+    db.execute(select(User.id).where(User.id == event.user_id).with_for_update(key_share=True))
+    start, _ = month_bounds(now())
+    refunded = select(func.count()).where(
+        UsageEvent.user_id == event.user_id, UsageEvent.kind == event.kind, UsageEvent.refunded_at >= start
     )
+    if (db.scalar(refunded) or 0) < MAX_REFUNDS:
+        event.refunded_at = now()

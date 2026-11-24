@@ -130,7 +130,9 @@ class People:
         client = self.new_client()
         response = client.post("/auth/signup", json={"name": name, "email": email, "password": PASSWORD})
         assert response.status_code == 202, response.text
-        response = client.post("/auth/verify-email", json={"token": self._mailer.token_for(email)})
+        response = client.post(
+            "/auth/verify-email", json={"token": self._mailer.token_for(email), "password": PASSWORD}
+        )
         assert response.status_code == 200, response.text
         return client
 

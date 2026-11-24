@@ -101,6 +101,9 @@ class EmailToken(Base):
     created_at: Mapped[datetime] = created()
     expires_at: Mapped[datetime]
     used_at: Mapped[datetime | None]
+    # For "verify": what this sign-up asked for. It reaches the account only when this link is confirmed.
+    name: Mapped[str | None]
+    password_hash: Mapped[str | None]
 
 
 class RateLimit(Base):

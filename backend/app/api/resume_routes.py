@@ -355,7 +355,7 @@ def list_versions(resume_id: uuid.UUID, user: CurrentUser, ctx: Ctx, db: Db, pag
         db,
         query,
         page,
-        ResumeVersion.created_at,
+        ResumeVersion.number,
         ResumeVersion.id,
         lambda v: version_out(ctx, v, with_content=False),
     )

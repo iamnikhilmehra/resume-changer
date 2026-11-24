@@ -1,5 +1,6 @@
 """Things that only go wrong with many users, bad luck, or bad intentions."""
 
+import base64
 import os
 import threading
 import time
@@ -9,8 +10,10 @@ import pytest
 from sqlalchemy import event, text
 
 from app import security
+from app.storage import LocalStorage
 from app.tasks.worker import Worker
 from tests.conftest import PASSWORD, error_code
+from tests.samples import uid
 from tests.test_exports import own_file, worker  # noqa: F401 - fixtures
 from tests.test_imports import start, upload
 from tests.test_resumes import create
@@ -135,8 +138,40 @@ def test_stored_files_the_database_does_not_know_are_removed_later(client, ctx):
     assert left == {known.name, "fresh"}
 
 
+def test_many_files_can_be_stored_at_the_same_moment(tmp_path):
+    """On Windows, looking a path up while its folders are being made gave a wrong answer now and then."""
+    problems = []
+
+    def go(storage, number, barrier):
+        barrier.wait()
+        try:
+            storage.put(f"users/{number % 2}/{number}", b"x")
+            storage.get(f"users/{number % 2}/{number}")
+        except Exception as error:
+            problems.append(error)
+
+    for attempt in range(40):
+        storage, barrier = LocalStorage(tmp_path / f"storage{attempt}"), threading.Barrier(8)
+        threads = [threading.Thread(target=go, args=(storage, n, barrier)) for n in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert problems == []
+
+
 def test_storage_keys_cannot_leave_the_folder(ctx):
-    for key in ("../outside", "users/../../outside", "/etc/passwd", "C:/Windows/win.ini"):
+    for key in (
+        "../outside",
+        "users/../../outside",
+        "/etc/passwd",
+        "C:/Windows/win.ini",
+        "",
+        "a//b",
+        "a/./b",
+        "a\\b",
+        "a:b",
+    ):
         with pytest.raises(ValueError):
             ctx.storage.get(key)
 
@@ -172,6 +207,34 @@ def test_listing_resumes_does_not_load_their_content_or_query_per_row(client, ct
     assert len(many.statements) == len(few.statements)
     assert "working_content" not in " ".join(many.statements)
     assert "source_content" not in " ".join(many.statements)
+
+
+def test_versions_saved_in_the_same_moment_are_listed_newest_first(client, ctx):
+    """Restoring saves two versions at once, with the same time."""
+    resume = create(client, client.get("/templates").json()["items"][0]["id"])
+    for _ in range(6):
+        client.post(f"/resumes/{resume['id']}/versions", json={"note": None})
+    with ctx.engine.begin() as connection:
+        connection.execute(text("UPDATE resume_versions SET created_at = now()"))
+    seen, cursor = [], None
+    while cursor or not seen:
+        params = {"limit": 3} | ({"cursor": cursor} if cursor else {})
+        page = client.get(f"/resumes/{resume['id']}/versions", params=params).json()
+        seen += [v["number"] for v in page["items"]]
+        cursor = page["next_cursor"]
+    assert seen == [7, 6, 5, 4, 3, 2, 1]
+
+
+@pytest.mark.parametrize(
+    "value", ['["x", "y"]', "[5, 5]", '["2026-11-24T00:00:00", 5]', "[99999999999999, 5]", "{}", "5"]
+)
+def test_made_up_cursors_are_refused_not_crashed(client, value):
+    resume = create(client, client.get("/templates").json()["items"][0]["id"])
+    cursor = base64.urlsafe_b64encode(value.encode()).decode()
+    ident = base64.urlsafe_b64encode(value.replace("5]", f'"{uid("x")}"]').encode()).decode()
+    for path in ("/resumes", f"/resumes/{resume['id']}/versions"):
+        for made_up in (cursor, ident):
+            assert client.get(path, params={"cursor": made_up}).status_code in (200, 422)
 
 
 def test_listing_versions_does_not_load_their_content(client, ctx):

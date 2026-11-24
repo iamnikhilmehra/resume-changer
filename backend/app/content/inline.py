@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, replace
 
 _LINK = re.compile(r"\[((?:\\.|[^\[\]\\])+)\]\(([^()\s]+)\)")
-_ALLOWED_LINK = re.compile(r"(?:https?://|mailto:)[^\s<>\"]+", re.IGNORECASE)
+_ALLOWED_LINK = re.compile(r"(?:https?://|mailto:)[^\s<>\"\x00-\x1f\x7f-\x9f]+", re.IGNORECASE)
 _ESCAPABLE = "\\*[]"
 
 

@@ -53,6 +53,10 @@ def already_done(db: Session, user_id: uuid.UUID, kind: str, result: dict[str, A
     return task
 
 
+def _claim(task: Task) -> Claim:
+    return Claim(task.id, task.user_id, task.kind, dict(task.payload), task.attempts)
+
+
 def claim(sessions: Sessions, kinds: tuple[str, ...] | None = None) -> Claim | None:
     with sessions.begin() as db:
         query = select(Task).where(Task.status == "queued", Task.run_after <= func.now())
@@ -64,7 +68,7 @@ def claim(sessions: Sessions, kinds: tuple[str, ...] | None = None) -> Claim | N
             return None
         task.status, task.attempts = "running", task.attempts + 1
         task.heartbeat_at = datetime.now(UTC)
-        return Claim(task.id, task.user_id, task.kind, dict(task.payload), task.attempts)
+        return _claim(task)
 
 
 def _mine(claimed: Claim):
@@ -105,13 +109,14 @@ def try_again_later(sessions: Sessions, claimed: Claim) -> None:
         db.execute(_mine(claimed).values(status="queued", run_after=func.now() + wait, heartbeat_at=None))
 
 
-def requeue_stale(sessions: Sessions) -> None:
-    """Give back work whose worker has gone quiet. Work that keeps killing workers is given up."""
-    gone_quiet = (Task.status == "running", Task.heartbeat_at < datetime.now(UTC) - STALE_AFTER)
+def requeue_stale(sessions: Sessions) -> list[Claim]:
+    """Give back work whose worker has gone quiet. Returns the work that has been tried too often."""
+    too_often: list[Claim] = []
     with sessions.begin() as db:
-        db.execute(
-            update(Task)
-            .where(*gone_quiet)
-            .values(status="queued", run_after=func.now(), heartbeat_at=None)
-            .execution_options(synchronize_session=False)
-        )
+        gone_quiet = select(Task).where(Task.status == "running", Task.heartbeat_at < datetime.now(UTC) - STALE_AFTER)
+        for task in db.scalars(gone_quiet.with_for_update(skip_locked=True)):
+            if task.attempts >= MAX_ATTEMPTS:
+                too_often.append(_claim(task))
+            else:
+                task.status, task.run_after, task.heartbeat_at = "queued", datetime.now(UTC), None
+    return too_often
