@@ -1,0 +1,87 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage{enumitem}
+\input{glyphtounicode}
+\pdfgentounicode=1
+
+\pdfpagewidth=\paperwidth
+\pdfpageheight=\paperheight
+\setlength{\oddsidemargin}{-1in}\addtolength{\oddsidemargin}{14mm}
+\setlength{\textwidth}{\paperwidth}\addtolength{\textwidth}{-28mm}
+\setlength{\topmargin}{-1in}\addtolength{\topmargin}{11mm}
+\setlength{\headheight}{0pt}\setlength{\headsep}{0pt}\setlength{\footskip}{0pt}
+\setlength{\textheight}{\paperheight}\addtolength{\textheight}{-22mm}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+\raggedright
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\setlist[itemize]{leftmargin=11pt,itemsep=0pt,topsep=1pt,parsep=0pt,partopsep=0pt,label=\textbullet}
+
+% Links, made directly so no extra package is needed. \pct and \hash stand for the plain characters.
+{\catcode`\%=12\gdef\pct{%}}
+{\catcode`\#=12\gdef\hash{#}}
+\newcommand{\weblink}[2]{\leavevmode
+  \pdfstartlink attr{/Border[0 0 0]} user{/Subtype/Link/A<</Type/Action/S/URI/URI(#1)>>}#2\pdfendlink{}}
+
+\newcommand{\heading}[1]{%
+  \par\addvspace{5pt}{\normalsize\bfseries #1}\par\nopagebreak\vspace{-6pt}%
+  \rule{\linewidth}{0.4pt}\par\nopagebreak\vspace{1pt}}
+\newcommand{\sides}[2]{%
+  \par\begin{minipage}[t]{0.76\linewidth}\raggedright #1\end{minipage}\hfill
+  \begin{minipage}[t]{0.23\linewidth}\raggedleft #2\end{minipage}\par\nopagebreak}
+
+\begin{document}
+\small
+\BLOCK{if name}
+{\Large\bfseries \VAR{name}}\BLOCK{if headline} \quad {\normalsize \VAR{headline}}\BLOCK{endif}\par
+\BLOCK{elif headline}
+{\normalsize \VAR{headline}}\par
+\BLOCK{endif}
+\BLOCK{if contacts}
+\vspace{1pt}{\footnotesize
+\BLOCK{for contact in contacts}
+\mbox{\VAR{contact}}\BLOCK{if not loop.last} \textbar{}\BLOCK{endif}
+
+\BLOCK{endfor}
+}\par
+\BLOCK{endif}
+\BLOCK{for section in sections}
+\heading{\VAR{section.title}}
+\BLOCK{for paragraph in section.paragraphs}
+\VAR{paragraph}\par
+\BLOCK{endfor}
+\BLOCK{for group in section.groups}
+\BLOCK{if group.name}
+\textbf{\VAR{group.name}:}
+\BLOCK{endif}
+\VAR{group.skills}\par
+\BLOCK{endfor}
+\BLOCK{for entry in section.entries}
+\BLOCK{if not loop.first}
+\addvspace{3pt}
+\BLOCK{endif}
+\BLOCK{if entry.heading or entry.dates}
+\sides{\textbf{\VAR{entry.heading}}\BLOCK{if entry.subheading}, \textit{\VAR{entry.subheading}}\BLOCK{endif}}{\VAR{entry.dates}}
+\BLOCK{elif entry.subheading}
+\textit{\VAR{entry.subheading}}\par\nopagebreak
+\BLOCK{endif}
+\BLOCK{if entry.note}
+\VAR{entry.note}\par
+\BLOCK{endif}
+\BLOCK{if entry.url}
+\weblink{\VAR{entry.url}}{\footnotesize \VAR{entry.url_text}}\par
+\BLOCK{endif}
+\BLOCK{if entry.bullets}
+\begin{itemize}
+\BLOCK{for bullet in entry.bullets}
+\item \VAR{bullet}
+\BLOCK{endfor}
+\end{itemize}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endfor}
+\mbox{}
+\end{document}

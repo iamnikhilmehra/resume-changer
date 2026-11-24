@@ -1,0 +1,48 @@
+[project]
+name = "resume-changer-backend"
+version = "0.1.0"
+description = "API and worker for Resume Changer"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14",
+    "anthropic>=0.80",
+    "argon2-cffi>=23.1",
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "jinja2>=3.1",
+    "olefile>=0.47",
+    "pillow>=11",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "pypdfium2>=4.30",
+    "python-docx>=1.1.2",
+    "python-multipart>=0.0.18",
+    "sqlalchemy>=2.0.36",
+    "uvicorn>=0.34",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.9"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+markers = ["latex: needs a LaTeX installation", "word: needs Word or LibreOffice"]
+
+[tool.ruff]
+line-length = 118
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "SIM", "RUF"]
+ignore = ["S101", "B008", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "F811", "E501", "RUF059"]
+"scripts/*" = ["S"]
+"migrations/*" = ["E501"]

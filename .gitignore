@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local data and secrets
+.env
+backend/.local/
+backend/var/
+
+# Frontend
+node_modules/
+.next/
