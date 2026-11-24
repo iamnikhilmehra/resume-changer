@@ -1,6 +1,6 @@
 # Resume Changer project guide
 
-**Draft 3, 24 November 2026**
+**Draft 4, 24 November 2026**
 
 This guide is for the frontend developer. It covers what the app does, which screens it needs, and how the frontend talks to the backend.
 
@@ -47,11 +47,24 @@ A good order to build in:
 3. **The check screen.** It reuses the editor's field components.
 4. **The suggestion review screen.** The [sample tailoring](#sample-tailoring) shows the data.
 
-Generate your types from the running backend instead of copying them from here:
+Generate your types instead of copying them from here. This needs no running backend:
 
 ```bash
-npx openapi-typescript http://localhost:8000/openapi.json -o src/types/api.ts
+npx openapi-typescript docs/openapi.json -o src/types/api.ts
 ```
+
+For tests, make accounts that can sign in at once, from the `backend` folder. The password is printed:
+
+```bash
+uv run python -m scripts.create_test_user tester@example.com
+```
+
+Two things to know when testing:
+
+- **Address.** If your app does not run on `http://localhost:3000`, set `RC_APP_URL` in `backend/.env` to its address. Otherwise every change is refused with `forbidden_origin`.
+- **Same input, same result.** The stand-in AI uses fixed rules, so tests can rely on what it returns.
+
+There is no staging server yet.
 
 ## How it fits together
 
@@ -153,7 +166,7 @@ Shown at `/imports/[id]`, after an upload or a summary.
 
 - While `status` is `processing`, poll the task and show its `step` in plain words.
 - When `status` is `needs_review`, show the original (`original_preview_url`, a PDF) beside the editable fields. On phones, use two tabs.
-- `flags` mark fields that need a look. Highlight the field, show `message`, and offer "Next thing to check".
+- `flags` mark fields that need a look. Highlight the field, show `message`, and offer a "Next thing to check" button that jumps to the next one. It needs no API call. Flags are not in page order, so sort them by where their field is. A flag whose `target` is all null is a general note: show it at the top. The backend does not record which flags are done, so keep that in the browser.
 - Save edits with `PUT /imports/{id}/content` so a refresh loses nothing.
 - `original_preview_url` is null for summaries and LaTeX, and for Word files when the backend has no LibreOffice. Show the fields at full width then.
 - If `keep_look.available` is true, let the user choose between keeping their own design and using a template. If it is false, show `keep_look.reason` when there is one, and ask for a template.
@@ -363,6 +376,7 @@ IDs are shortened here to make it easier to read.
 | Unknown fields | Rejected with `validation_error`. |
 | Dates and times | ISO 8601 in UTC, such as `2026-11-24T10:15:00Z`. |
 | Login | An `rc_session` cookie set by the backend. On `401 not_signed_in`, go to `/login?next=...`. |
+| Cookie | HttpOnly, SameSite Lax, path `/`, no domain, and Secure in production only. It lasts 30 days from login and is not extended by use. |
 | Someone else's data | Returns `404`, never `403`. |
 | Changes from another site | Refused with `forbidden_origin`. The browser's `Origin` must be the app's own address. |
 | Size | JSON bodies can be up to 1 MB. |
@@ -655,6 +669,8 @@ type Warning = {
 type JobRef = { id: ID; company: string | null; role_title: string | null };
 ```
 
+To show an older version as a PDF, ask for a `pdf` export and open the file's `url` without `?download=1`. Offer it only when `available_formats` includes `pdf`; otherwise show the fields. Ask again each time instead of storing the `url`. An unchanged version reuses its finished file.
+
 | Warning | Meaning |
 |---|---|
 | `page_count_increased` | More pages than the version before |
@@ -925,7 +941,7 @@ Milestone 6. These endpoints will be added here before that milestone starts. Th
 
 - This file, `docs/project-guide.md`, is the master copy.
 - Agree an API change here first, then build it.
-- `/openapi.json` on the running backend is the authority on exact request and response shapes. This guide is the authority on screens, behavior and progress.
+- `docs/openapi.json` is the authority on exact request and response shapes. A test keeps it in step with the code. This guide is the authority on screens, behavior and progress.
 - Update the status table when a piece is ready to integrate or done.
 
 | Date | Change |
@@ -933,3 +949,4 @@ Milestone 6. These endpoints will be added here before that milestone starts. Th
 | 24 November 2026 | Draft 1 |
 | 24 November 2026 | Draft 2: backend built for milestones 2 to 5 and 7, and LaTeX reading. New error and warning codes. LaTeX uploads accepted |
 | 24 November 2026 | Draft 3: confirming an email needs the password. Google sign-in only for addresses Google runs. Names cannot hold links |
+| 24 November 2026 | Draft 4: saved API description, test accounts, cookie details, and how to show an older version |

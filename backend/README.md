@@ -25,6 +25,15 @@ Sign-up mails are printed in the log, with their links.
 | LibreOffice | PDF previews of uploaded Word files, PDF downloads of resumes that keep their own design, and old `.doc` uploads |
 | LaTeX | PDFs from templates. Without it, only Word downloads are offered |
 
+## For the frontend
+
+```bash
+uv run python -m scripts.create_test_user tester@example.com   # an account that can sign in at once
+uv run python -m scripts.export_openapi                        # save the API description after changing an endpoint
+```
+
+Test accounts cannot be made in production. The API description is saved in `docs/openapi.json`, and a test fails if it is out of date.
+
 ## Tests
 
 ```bash
@@ -33,7 +42,7 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-The tests use a real database (`resume_changer_test`, which they empty), real LaTeX, real Word files, and the real Anthropic SDK against a local stand-in server. Set `TEST_DATABASE_URL` to use another database.
+The tests use a real database (`resume_changer_test`, which they empty), real LaTeX, real Word files, and the real Anthropic SDK against a local stand-in server. Set `TEST_DATABASE_URL` to use another database. Run one test session at a time, because they share it.
 
 ## Where things are
 
