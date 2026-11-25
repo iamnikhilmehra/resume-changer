@@ -1,0 +1,157 @@
+{
+  "ApplicationChanges.notes": {
+    "maxLength": 5000
+  },
+  "ApplyBody.title": {
+    "maxLength": 500
+  },
+  "Basics.full_name": {
+    "maxLength": 200
+  },
+  "Basics.headline": {
+    "maxLength": 200
+  },
+  "Basics.email": {
+    "maxLength": 200
+  },
+  "Basics.phone": {
+    "maxLength": 200
+  },
+  "Basics.location": {
+    "maxLength": 200
+  },
+  "Basics.links": {
+    "maxItems": 10
+  },
+  "Bullet.text": {
+    "maxLength": 600
+  },
+  "ConfirmBody.title": {
+    "maxLength": 500
+  },
+  "DecisionBody.edited_text": {
+    "maxLength": 1500
+  },
+  "Entry.title": {
+    "maxLength": 200
+  },
+  "Entry.organization": {
+    "maxLength": 200
+  },
+  "Entry.location": {
+    "maxLength": 200
+  },
+  "Entry.date_text": {
+    "maxLength": 200
+  },
+  "Entry.url": {
+    "maxLength": 1000
+  },
+  "Entry.note": {
+    "maxLength": 600
+  },
+  "Entry.bullets": {
+    "maxItems": 20
+  },
+  "EntrySection.title": {
+    "maxLength": 200
+  },
+  "EntrySection.entries": {
+    "maxItems": 30
+  },
+  "JobChanges.company": {
+    "maxLength": 200
+  },
+  "JobChanges.role_title": {
+    "maxLength": 200
+  },
+  "JobChanges.source_url": {
+    "maxLength": 2000
+  },
+  "LoginBody.password": {
+    "maxLength": 128
+  },
+  "NameBody.name": {
+    "maxLength": 500
+  },
+  "NewApplication.notes": {
+    "maxLength": 5000
+  },
+  "NewJob.text": {
+    "maxLength": 40000
+  },
+  "NewJob.company": {
+    "maxLength": 200
+  },
+  "NewJob.role_title": {
+    "maxLength": 200
+  },
+  "NewJob.source_url": {
+    "maxLength": 2000
+  },
+  "NewResume.title": {
+    "maxLength": 500
+  },
+  "NoteBody.note": {
+    "maxLength": 600
+  },
+  "ProfileLink.label": {
+    "maxLength": 200
+  },
+  "ProfileLink.url": {
+    "maxLength": 1000
+  },
+  "ResetBody.token": {
+    "minLength": 1,
+    "maxLength": 200
+  },
+  "ResetBody.password": {
+    "minLength": 10,
+    "maxLength": 128
+  },
+  "ResumeChanges.title": {
+    "maxLength": 500
+  },
+  "ResumeContent.sections": {
+    "maxItems": 20
+  },
+  "SignupBody.name": {
+    "maxLength": 500
+  },
+  "SignupBody.password": {
+    "minLength": 10,
+    "maxLength": 128
+  },
+  "SkillGroup.name": {
+    "maxLength": 200
+  },
+  "SkillGroup.skills": {
+    "maxItems": 50,
+    "itemMaxLength": 100
+  },
+  "SkillSection.title": {
+    "maxLength": 200
+  },
+  "SkillSection.groups": {
+    "maxItems": 20
+  },
+  "SummaryBody.summary_text": {
+    "maxLength": 20000
+  },
+  "TextSection.title": {
+    "maxLength": 200
+  },
+  "TextSection.text": {
+    "maxLength": 1500
+  },
+  "TitleBody.title": {
+    "maxLength": 500
+  },
+  "VerifyBody.token": {
+    "minLength": 1,
+    "maxLength": 200
+  },
+  "VerifyBody.password": {
+    "maxLength": 128
+  }
+}

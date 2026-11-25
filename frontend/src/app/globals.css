@@ -1,0 +1,480 @@
+@import "tailwindcss";
+
+/* Resume Changer design tokens.
+   Desk and sheet: the app is a desk, resumes are paper on it.
+   Pencil blue marks what the AI proposes; marker yellow marks what a person must check.
+   Yellow is never decoration, so it always means "look at this". */
+:root {
+  --ink: #15171c;
+  --ink-2: #555a65;
+  --ink-3: #8f95a0;
+  --desk: #f1f2f4;
+  --sheet: #ffffff;
+  --rule: #e2e4e9;
+  --rule-strong: #cdd1d8;
+  --pencil: #2350f5;
+  --pencil-soft: #e9eeff;
+  --marker: #ffe45e;
+  --marker-ink: #5f4a00;
+  --covered: #0f7a55;
+  --covered-soft: #e2f3eb;
+  --partial: #9a6200;
+  --partial-soft: #fbf0dc;
+  --danger: #c2352b;
+  --danger-soft: #fdeceb;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-sheet: 0 1px 2px rgb(21 23 28 / 0.06), 0 12px 32px -12px rgb(21 23 28 / 0.18);
+  --shadow-card: 0 1px 2px rgb(21 23 28 / 0.05), 0 4px 16px -6px rgb(21 23 28 / 0.08);
+  --shadow-float: 0 2px 6px rgb(21 23 28 / 0.08), 0 18px 48px -16px rgb(21 23 28 / 0.28);
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-desk: var(--desk);
+  --color-sheet: var(--sheet);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-pencil: var(--pencil);
+  --color-pencil-soft: var(--pencil-soft);
+  --color-marker: var(--marker);
+  --color-marker-ink: var(--marker-ink);
+  --color-covered: var(--covered);
+  --color-covered-soft: var(--covered-soft);
+  --color-partial: var(--partial);
+  --color-partial-soft: var(--partial-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-newsreader), ui-serif, Georgia, serif;
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background: var(--desk);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Text boxes grow taller with their text (field-sizing), but their width must never come from
+     it: a long line would otherwise widen every grid above them past the screen. */
+  textarea {
+    contain: inline-size;
+  }
+
+  ::selection {
+    background: var(--pencil-soft);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pencil);
+    outline-offset: 2px;
+  }
+}
+
+/* Components live in a layer, so a Tailwind utility on the same element wins over them. */
+@layer components {
+  /* Display type: Newsreader, a reading face with optical sizes, nods to the typeset resume. */
+  .display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-weight: 450;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+  }
+
+  .sheet {
+    background: var(--sheet);
+    border-radius: 6px;
+    box-shadow: var(--shadow-sheet);
+  }
+
+  .card {
+    background: var(--sheet);
+    border-radius: 20px;
+    box-shadow: var(--shadow-card);
+  }
+
+  .frost {
+    background: rgb(241 242 244 / 0.72);
+    backdrop-filter: saturate(1.6) blur(20px);
+    -webkit-backdrop-filter: saturate(1.6) blur(20px);
+  }
+
+  .frost-white {
+    background: rgb(255 255 255 / 0.78);
+    backdrop-filter: saturate(1.6) blur(20px);
+    -webkit-backdrop-filter: saturate(1.6) blur(20px);
+  }
+
+  /* The signature: a highlighter swipe that draws across words a person must check. */
+  .marker {
+    background-image: linear-gradient(100deg, transparent 0.15em, var(--marker) 0.25em, var(--marker) calc(100% - 0.2em), transparent);
+    background-repeat: no-repeat;
+    background-position: 0 58%;
+    background-size: 100% 78%;
+    border-radius: 0.25em;
+    padding: 0 0.12em;
+    margin: 0 -0.04em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    color: var(--ink);
+  }
+
+  .marker-swipe {
+    animation: marker-swipe 0.7s var(--ease-out) 0.15s both;
+  }
+
+  @keyframes marker-swipe {
+    from {
+      background-size: 0% 78%;
+    }
+    to {
+      background-size: 100% 78%;
+    }
+  }
+
+  /* Tracked changes: what the AI proposes to remove and to add. */
+  .del {
+    color: var(--ink-3);
+    text-decoration: line-through;
+    text-decoration-color: rgb(143 149 160 / 0.8);
+    text-decoration-thickness: 1.5px;
+  }
+
+  .ins {
+    text-decoration: underline;
+    text-decoration-color: var(--pencil);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  /* Form controls */
+  .input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--sheet);
+    border: 1px solid var(--rule);
+    color: var(--ink);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.2s var(--ease-out);
+  }
+
+  .input::placeholder {
+    color: var(--ink-3);
+  }
+
+  .input:hover {
+    border-color: var(--rule-strong);
+  }
+
+  .input:focus {
+    outline: none;
+    border-color: var(--pencil);
+    box-shadow: 0 0 0 4px var(--pencil-soft);
+  }
+
+  .input[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+
+  textarea.input {
+    resize: none;
+    field-sizing: content;
+    line-height: 1.5;
+  }
+
+  /* Quiet inputs inside the editor: no box until hover or focus, so the form reads like the page. */
+  .quiet {
+    width: 100%;
+    border-radius: 8px;
+    padding: 6px 8px;
+    margin: 0 -8px;
+    width: calc(100% + 16px);
+    background: transparent;
+    border: 1px solid transparent;
+    transition:
+      background 0.15s,
+      border-color 0.15s,
+      box-shadow 0.2s var(--ease-out);
+  }
+
+  .quiet::placeholder {
+    color: var(--ink-3);
+  }
+
+  .quiet:hover {
+    background: var(--desk);
+  }
+
+  .quiet:focus {
+    outline: none;
+    background: var(--sheet);
+    border-color: var(--pencil);
+    box-shadow: 0 0 0 4px var(--pencil-soft);
+  }
+
+  textarea.quiet {
+    resize: none;
+    field-sizing: content;
+  }
+
+  .quiet.inline {
+    margin: 0;
+    width: auto;
+  }
+
+  select.quiet {
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .flagged {
+    box-shadow: 0 0 0 2px var(--marker);
+    background: rgb(255 228 94 / 0.16);
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 550;
+    white-space: nowrap;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      box-shadow 0.15s,
+      transform 0.2s var(--ease-out),
+      opacity 0.15s;
+    user-select: none;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--ink);
+    color: #fff;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #2b2e36;
+  }
+
+  .btn-secondary {
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+    background: #fafafb;
+  }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink-2);
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background: rgb(21 23 28 / 0.05);
+    color: var(--ink);
+  }
+
+  .btn-danger {
+    background: var(--danger);
+    color: #fff;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: #a92c23;
+  }
+
+  .btn-pencil {
+    background: var(--pencil);
+    color: #fff;
+  }
+
+  .btn-pencil:hover:not(:disabled) {
+    background: #1b42d9;
+  }
+
+  .btn-sm {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .btn-lg {
+    height: 48px;
+    padding: 0 24px;
+    font-size: 15px;
+  }
+
+  .btn-icon {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 10px;
+  }
+
+  /* Native dialog with an entry animation and no JavaScript animation library. */
+  dialog.modal {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    max-width: min(560px, calc(100vw - 32px));
+    width: 100%;
+    max-height: calc(100dvh - 48px);
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.22s var(--ease-out),
+      transform 0.32s var(--ease-out),
+      overlay 0.32s allow-discrete,
+      display 0.32s allow-discrete;
+  }
+
+  dialog.modal:not([open]) {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+
+  @starting-style {
+    dialog.modal[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+
+  dialog.modal::backdrop {
+    background: rgb(21 23 28 / 0.28);
+    backdrop-filter: blur(4px);
+    opacity: 1;
+    transition:
+      opacity 0.25s,
+      overlay 0.32s allow-discrete,
+      display 0.32s allow-discrete;
+  }
+
+  dialog.modal:not([open])::backdrop {
+    opacity: 0;
+  }
+
+  @starting-style {
+    dialog.modal[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  /* Native popover menus */
+  [popover].menu {
+    margin: 0;
+    inset: auto;
+    border: 0;
+    padding: 6px;
+    min-width: 200px;
+    border-radius: 14px;
+    background: var(--sheet);
+    box-shadow: var(--shadow-float);
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.15s,
+      transform 0.2s var(--ease-out),
+      overlay 0.2s allow-discrete,
+      display 0.2s allow-discrete;
+  }
+
+  [popover].menu:not(:popover-open) {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+
+  @starting-style {
+    [popover].menu:popover-open {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+
+  .menu-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    font-size: 14px;
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .menu-item:hover,
+  .menu-item:focus-visible {
+    background: var(--desk);
+    outline: none;
+  }
+
+  .menu-item[data-danger] {
+    color: var(--danger);
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, #e8e9ed 0%, #f3f4f6 50%, #e8e9ed 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+    border-radius: 8px;
+  }
+
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
