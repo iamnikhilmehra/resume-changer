@@ -97,18 +97,37 @@ def _entries(lines: list[str]) -> list[ExtractedEntry]:
     return entries
 
 
+def _split_skills(text: str) -> list[str]:
+    """Split on commas and semicolons, but not inside brackets: "Azure (AKS, VMs)" is one skill."""
+    skills, current, depth = [], "", 0
+    for character in text:
+        depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(character, 0)
+        depth = max(depth, 0)
+        if character in ",;" and depth == 0:
+            skills.append(current)
+            current = ""
+        else:
+            current += character
+    skills.append(current)
+    return [s.strip() for s in skills if s.strip()]
+
+
 def _groups(lines: list[str]) -> list[ExtractedGroup]:
-    groups, name = [], ""
-    for line in lines:
+    """One group per "Name: skills" line. A line without a name continues the one above, as the page wrapped it."""
+    rows: list[tuple[str, str]] = []
+    for index, line in enumerate(lines):
         label, colon, rest = line.partition(":")
+        following = lines[index + 1] if index + 1 < len(lines) else ""
         if colon:
-            name, line = label.strip(), rest
-        elif "," not in line:
-            name = line.strip()
-            continue
-        groups.append(ExtractedGroup(name=name, skills=[s.strip() for s in line.split(",") if s.strip()]))
-        name = ""
-    return groups
+            rows.append((label.strip(), rest))
+        elif not re.search(r"[,;]", line) and following and ":" not in following:
+            rows.append((line.strip(), ""))  # a name on a line of its own, with the skills below it
+        elif rows:
+            name, text = rows[-1]
+            rows[-1] = (name, f"{text} {line}")
+        else:
+            rows.append(("", line))
+    return [ExtractedGroup(name=name, skills=_split_skills(text)) for name, text in rows if _split_skills(text)]
 
 
 class FakeAI:

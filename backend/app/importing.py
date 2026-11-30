@@ -4,6 +4,7 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Iterator
+from itertools import pairwise
 from typing import Any
 
 from app import facts
@@ -36,6 +37,33 @@ MAX_SECTIONS, MAX_ENTRIES, MAX_BULLETS, MAX_GROUPS, MAX_SKILLS = 20, 30, 20, 20,
 
 
 # --- building fields
+
+
+_LIST_ITEM = re.compile(r"\s*([•·●▪■◦○‣∙⁃➢➤►✓✔*-]|\d{1,2}[.)])\s")
+_ENDS_SENTENCE = re.compile(r"[.!?:][\"'”’)]*$")
+
+
+def unwrap(text: str) -> str:
+    """Join lines that only wrapped at the edge of the page, as text read from a PDF does.
+
+    Kept apart: paragraphs split by a blank line, list items, and a short line that ends a sentence.
+    """
+    paragraphs: list[str] = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = [line.strip() for line in block.split("\n") if line.strip()]
+        if not lines:
+            continue
+        longest = max(map(len, lines))
+        joined = [lines[0]]
+        for previous, line in pairwise(lines):
+            ended_early = _ENDS_SENTENCE.search(previous) and len(previous) < 0.7 * longest
+            if _LIST_ITEM.match(line) or ended_early:
+                joined.append(line)
+            else:
+                # A word broken at its own hyphen, such as "event-" and "driven", is one word again.
+                joined[-1] += ("" if re.search(r"\w-$", previous) else " ") + line
+        paragraphs += joined
+    return "\n".join(paragraphs)
 
 
 def _clip(text: str, limit: int, *, lines: bool = False) -> str:
@@ -132,7 +160,7 @@ def _section(source: ExtractedSection) -> Section:
     title = _plain(source.title) or DEFAULT_TITLES.get(source.type, source.type.title())
     common = {"id": uuid.uuid4(), "title": title, "hidden": False}
     if source.type == "summary":
-        return TextSection(type="summary", text=_clip(source.text, SUMMARY, lines=True), **common)
+        return TextSection(type="summary", text=_clip(unwrap(source.text), SUMMARY, lines=True), **common)
     if source.type in SKILL_TYPES:
         groups = [
             SkillGroup(

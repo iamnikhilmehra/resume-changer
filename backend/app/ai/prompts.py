@@ -16,6 +16,8 @@ READ_RESUME = (
 Read this resume into fields.
 
 - Copy the words exactly as they are written. Do not improve, shorten, translate or correct them.
+- Leave out line breaks that only come from the width of the page. A sentence, or a list of skills, that runs \
+onto the next line is one piece of text and stays in one field.
 - Keep the order of sections, entries and bullets. Keep section titles as written.
 - Keep inline marks that are already in the text: **bold**, *italic*, [label](url). Do not add new ones. For a \
 PDF, use plain text.
