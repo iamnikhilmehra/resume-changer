@@ -26,7 +26,7 @@ HEADINGS = {
     "projects": ("projects", "personal projects"),
     "skills": ("skills", "technical skills"),
     "certifications": ("certifications", "certificates"),
-    "awards": ("awards", "achievements"),
+    "awards": ("awards", "achievements", "honors", "honours", "accomplishments"),
     "publications": ("publications",),
     "volunteering": ("volunteering",),
     "languages": ("languages",),
@@ -66,50 +66,104 @@ def _section(kind: str, title: str, **values) -> ExtractedSection:
     return ExtractedSection(**({"type": kind, "title": title, "text": "", "entries": [], "groups": []} | values))
 
 
+_BRACKETS = {"(": 1, "[": 1, ")": -1, "]": -1}
+_ENDS_SENTENCE = re.compile(r"[.!?][\"'”’)]*$")
+_ENDS_MIDWAY = re.compile(r"[,;:|&/(–-]$")
+
+
+def _split_outside_brackets(text: str, separator: str, most: int = 0) -> list[str]:
+    """Split where the separator (a pattern) is not inside brackets: "Azure (AKS, VMs)" stays whole."""
+    depths, depth = [], 0
+    for character in text:
+        depth = max(depth + _BRACKETS.get(character, 0), 0)
+        depths.append(depth)
+    parts, start = [], 0
+    for found in re.finditer(separator, text):
+        if depths[found.start()] == 0 and not (most and len(parts) == most):
+            parts.append(text[start : found.start()])
+            start = found.end()
+    return [part.strip() for part in [*parts, text[start:]]]
+
+
+def _first_comma(text: str) -> tuple[str, str]:
+    first, *rest = _split_outside_brackets(text, r",\s", most=1)
+    return first, rest[0] if rest else ""
+
+
+def _heading(line: str) -> str | None:
+    """The kind of section a line starts. "Honors and Achievements" is one: every part of it is a known name."""
+    parts = [part for part in re.split(r"\s*(?:&|\band\b|,|/)\s*", line.strip("# :").lower()) if part]
+    kinds = [KIND_OF.get(part) for part in parts]
+    return kinds[0] if kinds and all(kinds) else None
+
+
+def _entry_dates(line: str) -> re.Match[str] | None:
+    """Dates where an entry puts them: at the start or the end of its line, or a range in brackets at the end.
+    A single date in brackets at the end, "Global Rank 2424 (Aug 2022)", belongs to a sentence."""
+    for found in _DATES.finditer(line):
+        before, after = line[: found.start()].strip(), line[found.end() :].strip()
+        if not before or not after or (after == ")" and before.endswith("(") and found[2]):
+            return found
+    return None
+
+
+def _goes_on(previous: str, line: str) -> bool:
+    """Whether a line carries on the bullet above it, cut where the page ran out of width."""
+    if line[:1].islower() or _ENDS_MIDWAY.search(previous):
+        return True
+    if _ENDS_SENTENCE.search(previous):
+        return False  # "…cut MTTR 35%." and then "ML Orion: …" is a new heading
+    return not (line[:1].isupper() and _entry_dates(line))
+
+
+def _new_entry(line: str) -> ExtractedEntry:
+    """A line that starts an entry: "Title | Organization, Location | Note" or "Title, Organization", with its
+    dates taken out."""
+    dates = _entry_dates(line) or _DATES.search(line)
+    head = line[: dates.start()] + line[dates.end() :] if dates else line
+    head = re.sub(r"\(\s*\)|\[\s*\]", "", head).strip(" \t,|–-")
+    parts = _split_outside_brackets(head, r"\|")
+    if len(parts) > 1:
+        title, note = parts[0], " | ".join(parts[2:])
+        organization, location = _first_comma(parts[1])
+    else:
+        (title, organization), location, note = _first_comma(head), "", ""
+    end = (dates[2] or "") if dates else ""
+    return _blank_entry(
+        title=title,
+        organization=organization,
+        location=location,
+        note=note,
+        start_date=_date(dates[1]) if dates else "",
+        end_date=_date(end),
+        is_current=end.lower() in ("present", "now", "current"),
+    )
+
+
 def _entries(lines: list[str]) -> list[ExtractedEntry]:
     entries: list[ExtractedEntry] = []
+    previous = ""
     for line in lines:
-        bullet = re.match(r"[•▪]\s*(.+)", line)
-        dates = _DATES.search(line)
-        if bullet:
+        if bullet := re.match(r"[•▪]\s*(.+)", line):
             if not entries:
                 entries.append(_blank_entry())
             entries[-1].bullets.append(bullet[1])
-        elif dates or not entries:
-            head = (line[: dates.start()] + line[dates.end() :] if dates else line).strip(" \t,|–-")
-            title, _, organization = head.partition(", ")
-            end = (dates[2] or "") if dates else ""
-            entries.append(
-                _blank_entry(
-                    title=title,
-                    organization=organization.strip(),
-                    start_date=_date(dates[1]) if dates else "",
-                    end_date=_date(end),
-                    is_current=end.lower() in ("present", "now", "current"),
-                )
-            )
-        elif entries[-1].bullets:
-            entries[-1].bullets[-1] += f" {line}"
+        elif entries and entries[-1].bullets and _goes_on(previous, line):
+            # A word broken at its own hyphen, such as "event-" and "driven", is one word again.
+            entries[-1].bullets[-1] += ("" if re.search(r"\w-$", previous) else " ") + line
+        elif not entries or entries[-1].bullets or _DATES.search(line):
+            entries.append(_new_entry(line))
         elif not entries[-1].organization:
-            entries[-1].organization, _, entries[-1].location = (p.strip() for p in line.partition(", "))
+            entries[-1].organization, entries[-1].location = _first_comma(line)
         else:
-            entries[-1].note = line
+            entries[-1].note = f"{entries[-1].note} | {line}" if entries[-1].note else line
+        previous = line
     return entries
 
 
 def _split_skills(text: str) -> list[str]:
     """Split on commas and semicolons, but not inside brackets: "Azure (AKS, VMs)" is one skill."""
-    skills, current, depth = [], "", 0
-    for character in text:
-        depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(character, 0)
-        depth = max(depth, 0)
-        if character in ",;" and depth == 0:
-            skills.append(current)
-            current = ""
-        else:
-            current += character
-    skills.append(current)
-    return [s.strip() for s in skills if s.strip()]
+    return [skill for skill in _split_outside_brackets(text, r"[,;]") if skill]
 
 
 def _groups(lines: list[str]) -> list[ExtractedGroup]:
@@ -146,7 +200,7 @@ class FakeAI:
             basics["phone"] = found[0].strip()
         sections: list[tuple[str, str, list[str]]] = []
         for line in lines:
-            kind = KIND_OF.get(line.strip("# :").lower())
+            kind = _heading(line)
             # Inside a skills section, "Languages" is the name of a group.
             if kind and not (kind == "languages" and sections and sections[-1][0] == "skills"):
                 sections.append((kind, line.strip("# :"), []))
