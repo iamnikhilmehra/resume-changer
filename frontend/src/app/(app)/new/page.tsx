@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, FilePlus2, PenLine, Upload } from "lucide-react";
+import { ArrowRight, FilePlus2, PenLine, Upload, Zap } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, ApiError, forgetKey, idempotencyKey, upload, type Resume } from "@/lib/api";
 import { formatDate, useAction, useMe, useTemplates } from "@/lib/hooks";
@@ -113,6 +113,22 @@ export default function NewResumePage() {
       {error !== null && <UploadError error={error} />}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <Link
+          href="/new/direct"
+          className={cx("card group flex items-start gap-4 p-6 transition-transform hover:-translate-y-0.5 sm:col-span-2", outOfUploads && "pointer-events-none opacity-60")}
+        >
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ink text-white">
+            <Zap className="size-5" />
+          </span>
+          <span className="flex-1">
+            <span className="flex items-center gap-1.5 font-semibold">
+              Tailor in one step <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+            </span>
+            <span className="mt-1 block text-[14px] text-ink-2">
+              Add your resume and a job description, and get a tailored copy back with no reviewing. Edits that would add something new are left out and shown to you.
+            </span>
+          </span>
+        </Link>
         <Link href="/new/summary" className={cx("card group flex items-start gap-4 p-6 transition-transform hover:-translate-y-0.5", outOfUploads && "pointer-events-none opacity-60")}>
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-pencil-soft text-pencil">
             <PenLine className="size-5" />

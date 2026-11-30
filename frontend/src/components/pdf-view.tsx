@@ -93,7 +93,8 @@ export function PdfSheet({ url, className, label }: { url: string | null; classN
           onError={() => setFailed(true)}
         />
       ))}
-      {!showing && !failed && url && (
+      {/* Also with no address yet: the editor's first preview is still being made. */}
+      {!showing && !failed && (
         <div className="sheet grid aspect-[1/1.294] place-items-center text-ink-3">
           <Spinner />
         </div>

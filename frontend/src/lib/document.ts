@@ -149,6 +149,9 @@ export function useDocument<D>(options: Options<D>) {
       if (!st.paused) {
         clearTimeout(st.timer);
         st.timer = setTimeout(() => void flush(), 1_000);
+        // Not "saved" while the save waits: the status would be wrong, and a download started now
+        // would skip saving a version first and miss what was just typed.
+        setState("saving");
       }
     },
     [flush],

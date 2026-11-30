@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Check, CloudOff, History, TriangleAlert } from "lucide-react";
-import type { ApiError, Target } from "@/lib/api";
-import { fieldId } from "@/lib/content";
+import type { ApiError, ResumeContent, Target } from "@/lib/api";
+import { diffContent, fieldId } from "@/lib/content";
 import type { SaveState } from "@/lib/document";
 import { Button, Dialog, Spinner } from "./ui";
 
@@ -26,7 +26,23 @@ export function SaveStatus({ state, error }: { state: SaveState; error: ApiError
   );
 }
 
-export function ConflictDialog({ open, onChoose, what = "resume" }: { open: boolean; onChoose: (c: "theirs" | "mine") => void; what?: string }) {
+const SHOWN_DIFFERENCES = 8;
+
+export function ConflictDialog({
+  open,
+  onChoose,
+  what = "resume",
+  mine,
+  theirs,
+}: {
+  open: boolean;
+  onChoose: (c: "theirs" | "mine") => void;
+  what?: string;
+  /** This screen's content and the other copy's, so the person sees what each choice throws away. */
+  mine?: ResumeContent;
+  theirs?: ResumeContent;
+}) {
+  const changes = open && mine && theirs ? diffContent(theirs, mine) : null;
   return (
     <Dialog
       open={open}
@@ -44,6 +60,28 @@ export function ConflictDialog({ open, onChoose, what = "resume" }: { open: bool
       }
     >
       <p className="text-[14px] text-ink-2">&ldquo;Keep mine&rdquo; saves what is on this screen over the other copy. &ldquo;Load the newer copy&rdquo; replaces what is on this screen.</p>
+      {changes && changes.length === 0 && <p className="mt-3 text-[14px] text-ink-2">The text is the same in both copies, so either choice keeps your words.</p>}
+      {changes && changes.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-[13px] font-semibold">Where the two copies differ</h3>
+          <ul className="mt-2 grid max-h-64 gap-2 overflow-y-auto">
+            {changes.slice(0, SHOWN_DIFFERENCES).map((c) => (
+              <li key={c.id} className="rounded-xl bg-desk px-3 py-2 text-[13px]">
+                <div className="font-medium">{c.where}</div>
+                <div className="line-clamp-2 text-ink-2">
+                  <span className="text-ink-3">Other copy: </span>
+                  {c.kind === "added" ? <span className="text-ink-3">not there</span> : c.before || <span className="text-ink-3">empty</span>}
+                </div>
+                <div className="line-clamp-2">
+                  <span className="text-ink-3">This screen: </span>
+                  {c.kind === "removed" ? <span className="text-ink-3">not there</span> : c.after || <span className="text-ink-3">empty</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {changes.length > SHOWN_DIFFERENCES && <p className="mt-2 text-[13px] text-ink-3">And {changes.length - SHOWN_DIFFERENCES} more.</p>}
+        </div>
+      )}
     </Dialog>
   );
 }

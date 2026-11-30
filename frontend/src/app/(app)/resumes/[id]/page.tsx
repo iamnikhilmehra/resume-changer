@@ -14,7 +14,7 @@ import { limits } from "@/lib/limits";
 import { ConflictDialog, DraftBanner, focusTarget, parseFocus, SaveStatus } from "@/components/editing";
 import { DownloadDialog } from "@/components/download";
 import { PdfSheet } from "@/components/pdf-view";
-import { ResumeForm, type EditContent } from "@/components/resume-form";
+import { ResumeForm, ResumeSheet, type EditContent } from "@/components/resume-form";
 import { Button, cx, Dialog, ErrorNote, Field, LinkButton, Menu, NotFound, Notice, Segmented, Skeleton, toast } from "@/components/ui";
 
 type WorkingDoc = { content: ResumeContent; template_id: string | null; render_mode: RenderMode };
@@ -30,10 +30,17 @@ function EditorRoute() {
     refetchOnWindowFocus: false,
   });
   if (q.error instanceof ApiError && q.error.code === "not_found") return <NotFound what="resume" />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  if (q.error)
+    return (
+      <>
+        <title>Resume · Resume Changer</title>
+        <ErrorNote error={q.error} />
+      </>
+    );
   if (!q.data)
     return (
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.8fr)]">
+        <title>Resume · Resume Changer</title>
         <div className="grid gap-5">
           <Skeleton className="h-12 w-1/2" />
           <Skeleton className="h-48" />
@@ -199,12 +206,11 @@ function Editor({ resume }: { resume: Resume }) {
               </div>
             ) : null}
             {previewFailed?.code === "pdf_unavailable" ? (
-              <div className="sheet grid aspect-[1/1.294] place-items-center p-10 text-center text-[14px] text-ink-2">
-                <div>
-                  <p>This server can&rsquo;t make PDFs right now, so there&rsquo;s no preview.</p>
-                  <p className="mt-2">Your Word download still works.</p>
-                </div>
-              </div>
+              // No PDF here, but the words can still be seen as they're typed: drawn from the content, not the template.
+              <>
+                <p className="mb-3 text-[13px] text-ink-3">A quick preview of your words. This server can&rsquo;t make PDFs, so the design isn&rsquo;t shown; the Word download still works.</p>
+                <ResumeSheet content={doc.doc.content} />
+              </>
             ) : previewFailed || previewError ? (
               <>
                 {preview && <PdfSheet url={preview.pdf_url} label="Resume preview" />}
@@ -222,11 +228,12 @@ function Editor({ resume }: { resume: Resume }) {
         open={downloading}
         onClose={() => setDownloading(false)}
         resumeId={id}
+        jobId={resume.job?.id}
         version={latestVersion.data ?? null}
         loadError={latestVersion.error}
         prepare={hasUnsaved || doc.state !== "saved" ? () => saveVersion(null) : undefined}
       />
-      <ConflictDialog open={!!doc.conflict} onChoose={doc.resolveConflict} />
+      <ConflictDialog open={!!doc.conflict} onChoose={doc.resolveConflict} mine={doc.doc.content} theirs={doc.conflict?.doc.content} />
     </div>
   );
 }
@@ -281,7 +288,7 @@ function EditorHeader({
         </div>
         <input
           aria-label="Resume name"
-          className="display -mx-2 mt-1 w-full min-w-0 rounded-xl bg-transparent px-2 text-[34px] outline-none transition-colors hover:bg-[rgb(21_23_28/0.04)] focus:bg-sheet focus:shadow-card sm:text-[40px]"
+          className="display -mx-2 mt-1 w-full min-w-0 text-ellipsis rounded-xl bg-transparent px-2 text-[34px] outline-none transition-colors hover:bg-[rgb(21_23_28/0.04)] focus:bg-sheet focus:shadow-card sm:text-[40px]"
           value={title}
           maxLength={limits.resumeTitle.max}
           onChange={(e) => setTitle(e.target.value)}

@@ -7,7 +7,8 @@
 :root {
   --ink: #15171c;
   --ink-2: #555a65;
-  --ink-3: #8f95a0;
+  /* Hints and timestamps. 4.65:1 on the desk and 5.21:1 on a sheet: WCAG AA for small text. */
+  --ink-3: #686d75;
   --desk: #f1f2f4;
   --sheet: #ffffff;
   --rule: #e2e4e9;
@@ -109,16 +110,16 @@
     box-shadow: var(--shadow-card);
   }
 
+  /* No hand-written -webkit- copy: placed after the standard property, the CSS build kept only the
+     prefixed one, which Chrome and Firefox ignore. The build adds the prefix Safari needs. */
   .frost {
     background: rgb(241 242 244 / 0.72);
     backdrop-filter: saturate(1.6) blur(20px);
-    -webkit-backdrop-filter: saturate(1.6) blur(20px);
   }
 
   .frost-white {
     background: rgb(255 255 255 / 0.78);
     backdrop-filter: saturate(1.6) blur(20px);
-    -webkit-backdrop-filter: saturate(1.6) blur(20px);
   }
 
   /* The signature: a highlighter swipe that draws across words a person must check. */
@@ -152,7 +153,7 @@
   .del {
     color: var(--ink-3);
     text-decoration: line-through;
-    text-decoration-color: rgb(143 149 160 / 0.8);
+    text-decoration-color: rgb(104 109 117 / 0.8); /* --ink-3 */
     text-decoration-thickness: 1.5px;
   }
 

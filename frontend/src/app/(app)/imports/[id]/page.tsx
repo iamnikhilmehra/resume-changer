@@ -33,10 +33,17 @@ export default function ImportPage() {
   }, [imp, router]);
 
   if (q.error instanceof ApiError && q.error.code === "not_found") return <NotFound what="upload" />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  if (q.error)
+    return (
+      <>
+        <title>Check what we read · Resume Changer</title>
+        <ErrorNote error={q.error} />
+      </>
+    );
   if (!imp)
     return (
       <div className="grid gap-6 lg:grid-cols-2">
+        <title>Check what we read · Resume Changer</title>
         <Skeleton className="aspect-[1/1.294]" />
         <Skeleton className="h-96" />
       </div>
@@ -144,7 +151,7 @@ function Review({ imp, content }: { imp: Import; content: ResumeContent }) {
     setTimeout(() => focusTarget(flag.target, flag.id), 30);
   }
 
-  const name = imp.source.filename ?? "your summary";
+  const name = imp.source.filename ?? "Your summary";
   return (
     <div>
       <title>Check what we read · Resume Changer</title>
@@ -207,7 +214,7 @@ function Review({ imp, content }: { imp: Import; content: ResumeContent }) {
 
       <FlagPill total={fieldFlags.length} open={open.length} onNext={next} />
       <ConfirmDialog open={confirming} onClose={() => setConfirming(false)} imp={imp} openFlags={open.length} settle={doc.settle} />
-      <ConflictDialog open={!!doc.conflict} onChoose={doc.resolveConflict} what="upload" />
+      <ConflictDialog open={!!doc.conflict} onChoose={doc.resolveConflict} what="upload" mine={doc.doc.content} theirs={doc.conflict?.doc.content} />
     </div>
   );
 }

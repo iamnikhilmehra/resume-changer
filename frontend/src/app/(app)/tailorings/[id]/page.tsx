@@ -10,6 +10,7 @@ import { api, ApiError, type Coverage, type Job, type Requirement, type Resume, 
 import { childLabels, describeTarget, isSkillSection, plainText } from "@/lib/content";
 import { TAILORING_STEPS, useAction } from "@/lib/hooks";
 import { limits } from "@/lib/limits";
+import { trackHref } from "@/components/download";
 import { focusParam } from "@/components/editing";
 import { Button, cx, Dialog, ErrorNote, Field, InlineText, LinkButton, Marked, NotFound, Skeleton, TaskWait, toast } from "@/components/ui";
 
@@ -25,10 +26,17 @@ export default function TailoringPage() {
   });
   const t = q.data;
   if (q.error instanceof ApiError && q.error.code === "not_found") return <NotFound what="tailoring" />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  if (q.error)
+    return (
+      <>
+        <title>Review suggestions · Resume Changer</title>
+        <ErrorNote error={q.error} />
+      </>
+    );
   if (!t)
     return (
       <div className="grid gap-8 lg:grid-cols-[340px_1fr]">
+        <title>Review suggestions · Resume Changer</title>
         <Skeleton className="h-80" />
         <div className="grid gap-4">
           <Skeleton className="h-40" />
@@ -136,6 +144,7 @@ function Review({ t }: { t: Tailoring }) {
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="card mt-6 flex flex-wrap items-center gap-4 p-5">
           <CircleCheck className="size-6 text-covered" />
           <p className="flex-1">Applied. Your tailored copy is ready, and the original resume is unchanged.</p>
+          <LinkButton href={trackHref({ jobId: t.job_description_id, resumeId: t.result_resume_id })}>Track this application</LinkButton>
           <LinkButton href={`/resumes/${t.result_resume_id}`} variant="primary">
             Open tailored copy <ArrowRight className="size-4" />
           </LinkButton>
@@ -300,6 +309,10 @@ function SuggestionCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  // Saving the suggested text untouched as "my version" would skip the flag's own click (rule 2).
+  // Spacing is compared the way the backend stores text (runs of whitespace collapse), so an added space doesn't count.
+  const oneSpace = (t: string) => t.replace(/\s+/g, " ").trim();
+  const stillSuggested = (s.type === "rewrite" || s.type === "add_skill") && s.flags.length > 0 && oneSpace(text) === oneSpace(plainText(s.after));
   const decided = s.decision !== "pending";
   const accepted = s.decision === "accepted" || s.decision === "edited";
   const editable = s.type === "rewrite" || s.type === "add_skill";
@@ -373,11 +386,20 @@ function SuggestionCard({
               className="overflow-hidden"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!text.trim()) return;
+                if (!text.trim() || stillSuggested) return;
                 void set("edited", text.trim()).then((ok) => ok && setEditing(false));
               }}
             >
-              <Field label="Your version" htmlFor={`edit-${s.id}`} className="pt-4" hint="Text you write is yours, so it isn't flagged.">
+              <Field
+                label="Your version"
+                htmlFor={`edit-${s.id}`}
+                className="pt-4"
+                hint={
+                  stillSuggested
+                    ? "This is still the suggested text, flagged above. Change it to make it yours, or use “Accept, it’s true”."
+                    : "Text you write is yours, so it isn't flagged."
+                }
+              >
                 {s.type === "add_skill" ? (
                   <input id={`edit-${s.id}`} className="input" autoFocus value={text} maxLength={max} onChange={(e) => setText(e.target.value)} />
                 ) : (
@@ -385,7 +407,7 @@ function SuggestionCard({
                 )}
               </Field>
               <div className="mt-3 flex gap-2">
-                <Button type="submit" variant="primary" size="sm" disabled={!text.trim()}>
+                <Button type="submit" variant="primary" size="sm" disabled={!text.trim() || stillSuggested}>
                   Use my version
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>

@@ -11,8 +11,9 @@ const newsreader = Newsreader({
   variable: "--font-newsreader",
 });
 
+// No title here: every page renders its own <title>. A layout title is a second <title> in <head>,
+// and the browser shows whichever comes first, so pages would randomly read "Resume Changer".
 export const metadata: Metadata = {
-  title: { default: "Resume Changer", template: "%s · Resume Changer" },
   description: "Fit your resume to each job. Every change is yours to accept, and nothing new is added without a flag.",
 };
 

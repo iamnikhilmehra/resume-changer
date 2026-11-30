@@ -306,10 +306,10 @@ export type Change = { id: string; kind: "added" | "removed" | "changed"; where:
 function flatten(content: ResumeContent): Map<string, { where: string; text: string }> {
   const map = new Map<string, { where: string; text: string }>();
   const b = content.basics;
-  map.set("basics", {
-    where: "Contact details",
-    text: [b.full_name, b.headline, b.email, b.phone, b.location, ...b.links.map((l) => `${l.label} ${l.url}`)].filter(Boolean).join(" · "),
-  });
+  // One entry per contact field, so a new headline reads as that, not as the whole contact line changing.
+  const basics = { full_name: "Name", headline: "Headline", email: "Email", phone: "Phone", location: "Location" } as const;
+  for (const [field, where] of Object.entries(basics) as [keyof typeof basics, string][]) if (b[field]) map.set(`basics.${field}`, { where, text: b[field] });
+  for (const l of b.links) map.set(`link.${l.id}`, { where: "Link", text: `${l.label} ${l.url}` });
   for (const s of content.sections) {
     const hidden = s.hidden ? " (hidden)" : "";
     if (isTextSection(s)) map.set(s.id, { where: s.title, text: plainText(s.text) + hidden });

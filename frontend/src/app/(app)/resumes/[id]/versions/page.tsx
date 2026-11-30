@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Download, ExternalLink, GitCompareArrows, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { api, ApiError, type Page, type Resume, type Task, type Version } from "@/lib/api";
 import { diffContent } from "@/lib/content";
 import { formatDate, timeAgo, useAction, useTask } from "@/lib/hooks";
@@ -21,7 +21,18 @@ const ORIGIN: Record<string, string> = {
 };
 
 export default function VersionsPage() {
+  return (
+    <Suspense>
+      <Versions />
+    </Suspense>
+  );
+}
+
+function Versions() {
   const { id } = useParams<{ id: string }>();
+  // ?v=3 opens version 3, such as the one the application tracker says was sent.
+  const v = useSearchParams().get("v") ?? "";
+  const wanted = /^[1-9]\d*$/.test(v) ? Number(v) : null;
   const resume = useQuery({ queryKey: ["resume-meta", id], queryFn: () => api<{ resume: Resume }>(`/resumes/${id}`).then((r) => r.resume) });
   const versions = useInfiniteQuery({
     queryKey: ["versions", id, "list"],
@@ -32,7 +43,10 @@ export default function VersionsPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [compare, setCompare] = useState<number[]>([]);
   const items = versions.data?.pages.flatMap((p) => p.items) ?? [];
-  const active = selected ?? items[0]?.number ?? null;
+  // Versions run from 1 to the latest and are never removed, so any number in that range exists,
+  // even one past the first page of the list.
+  const latest = items[0]?.number ?? null;
+  const active = selected ?? (latest && wanted && wanted <= latest ? wanted : latest);
 
   if (resume.error instanceof ApiError && resume.error.code === "not_found") return <NotFound what="resume" />;
 
@@ -105,7 +119,7 @@ export default function VersionsPage() {
               </motion.div>
             ) : active !== null ? (
               <motion.div key={active} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                <VersionView resumeId={id} number={active} isLatest={active === items[0]?.number} />
+                <VersionView resumeId={id} jobId={resume.data?.job?.id} number={active} isLatest={active === items[0]?.number} />
               </motion.div>
             ) : null}
           </AnimatePresence>
@@ -123,7 +137,7 @@ function useVersion(resumeId: string, number: number) {
   });
 }
 
-function VersionView({ resumeId, number, isLatest }: { resumeId: string; number: number; isLatest: boolean }) {
+function VersionView({ resumeId, jobId, number, isLatest }: { resumeId: string; jobId?: string; number: number; isLatest: boolean }) {
   const router = useRouter();
   const { data: v, error } = useVersion(resumeId, number);
   const [restoring, setRestoring] = useState(false);
@@ -192,7 +206,7 @@ function VersionView({ resumeId, number, isLatest }: { resumeId: string; number:
       >
         {restore.error && <ErrorNote error={restore.error} />}
       </Dialog>
-      <DownloadDialog open={downloading} onClose={() => setDownloading(false)} resumeId={resumeId} version={v} />
+      <DownloadDialog open={downloading} onClose={() => setDownloading(false)} resumeId={resumeId} jobId={jobId} version={v} />
     </div>
   );
 }

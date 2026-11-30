@@ -1,8 +1,16 @@
 import { useState } from "react";
-import { Download, ExternalLink, FileText, TriangleAlert } from "lucide-react";
+import { Briefcase, Download, ExternalLink, FileText, TriangleAlert } from "lucide-react";
 import { api, ApiError, type ExportFile, type ExportFormat, type Task, type Version } from "@/lib/api";
 import { useTask } from "@/lib/hooks";
-import { Button, Dialog, ErrorNote, Spinner } from "./ui";
+import { Button, Dialog, ErrorNote, LinkButton, Spinner } from "./ui";
+
+/** Opens the application tracker's form with the job, resume and version already chosen. */
+export function trackHref({ jobId, resumeId, version }: { jobId?: string | null; resumeId: string; version?: number }) {
+  const q = new URLSearchParams({ resume: resumeId });
+  if (jobId) q.set("job", jobId);
+  if (version) q.set("version", String(version));
+  return `/applications?${q}`;
+}
 
 const FORMAT_LABEL: Record<ExportFormat, { name: string; hint: string }> = {
   pdf: { name: "PDF", hint: "Best for applying online" },
@@ -18,6 +26,7 @@ export function DownloadDialog({
   open,
   onClose,
   resumeId,
+  jobId,
   version,
   prepare,
   loadError,
@@ -25,6 +34,8 @@ export function DownloadDialog({
   open: boolean;
   onClose: () => void;
   resumeId: string;
+  /** The job a tailored copy was made for, so the tracker can name it. */
+  jobId?: string | null;
   version: Version | null;
   prepare?: () => Promise<Version>;
   loadError?: unknown;
@@ -150,6 +161,10 @@ export function DownloadDialog({
                 <ExternalLink className="size-4" /> Open
               </a>
             )}
+            {/* Sending it somewhere? Record which version went where. */}
+            <LinkButton href={trackHref({ jobId, resumeId, version: current.number })} variant="ghost">
+              <Briefcase className="size-4" /> Track this application
+            </LinkButton>
           </div>
         </div>
       ) : failed ? (

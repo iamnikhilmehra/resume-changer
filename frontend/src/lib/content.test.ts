@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { formatPartialDate, parseInline, safeHref, sortFlags, withNewIds, entryDates } from "./content.ts";
+import { diffContent, entryDates, formatPartialDate, forSave, parseInline, safeHref, sortFlags, withNewIds } from "./content.ts";
 
 const CASES = [
   "Built the order service in **FastAPI**, handling 2M requests a day",
@@ -79,6 +79,69 @@ test("flags sort into page order, general notes first", () => {
     { id: "summary", target: t("s1", null, null, "text") },
   ] as never[];
   assert.deepEqual(sortFlags(content, flags).map((f: { id: string }) => f.id), ["general", "email", "summary", "bullet1", "bullet2", "late"]);
+});
+
+const entry = (id: string, title: string, bullets: string[], url: string | null = null) => ({
+  id,
+  title,
+  organization: "Brightpath",
+  location: null,
+  start_date: null,
+  end_date: null,
+  date_text: null,
+  is_current: false,
+  note: null,
+  url,
+  hidden: false,
+  bullets: bullets.map((text, i) => ({ id: `${id}-b${i}`, text, hidden: false })),
+});
+const resume = (summary: string, entries: ReturnType<typeof entry>[], links: { id: string; label: string; url: string }[] = []) =>
+  ({
+    schema_version: 1,
+    basics: { full_name: "Asha Rao", headline: null, email: null, phone: null, location: null, links },
+    sections: [
+      { id: "s1", type: "summary", title: "Summary", hidden: false, text: summary },
+      { id: "s2", type: "experience", title: "Experience", hidden: false, entries },
+    ],
+  }) as never;
+
+test("saving leaves out unfinished or unsafe links and changes nothing else", () => {
+  const links = [
+    { id: "l1", label: "GitHub", url: "https://github.com/example" },
+    { id: "l2", label: "Site", url: "https://" },
+    { id: "l3", label: "Blog", url: "blog.example" },
+    { id: "l4", label: "Bad", url: "javascript:alert(1)" },
+  ];
+  const content = resume("Backend developer.", [entry("e1", "Engineer", ["Built it"], "javascript:alert(1)"), entry("e2", "Intern", [], "https://ok.example")], links);
+  type Shape = { basics: { links: { id: string }[] }; sections: { entries?: { url: string | null }[] }[] };
+  const before = JSON.stringify(content);
+  const saved = forSave(content) as unknown as Shape;
+  assert.deepEqual(saved.basics.links.map((l) => l.id), ["l1"]);
+  assert.deepEqual(saved.sections[1].entries!.map((e) => e.url), [null, "https://ok.example"]);
+  assert.equal(JSON.stringify(content), before, "the screen's copy is not changed");
+  // Apart from links, nothing is filled in or dropped (rule 3: empty stays empty).
+  const rest = (c: unknown): Shape => {
+    const o = JSON.parse(JSON.stringify(c)) as Shape;
+    o.basics.links = [];
+    o.sections = o.sections.map((s) => ({ ...s, entries: s.entries?.map((e) => ({ ...e, url: null })) }));
+    return o;
+  };
+  assert.deepEqual(rest(saved), rest(content));
+});
+
+test("differences between two copies name what changed, was added and was removed", () => {
+  const theirs = resume("Backend developer.", [entry("e1", "Engineer", ["Built the order service"]), entry("e2", "Intern", [])]);
+  const mine = resume("Backend developer. Mentors two engineers.", [entry("e1", "Engineer", ["Built the order service", "Cut costs 20%"])]);
+  const changes = diffContent(theirs, mine);
+  const by = (kind: string) => changes.filter((c) => c.kind === kind).map((c) => [c.where, c.before ?? c.after]);
+  assert.deepEqual(by("changed"), [["Summary", "Backend developer."]]);
+  assert.deepEqual(by("added"), [["Experience · Engineer", "Cut costs 20%"]]);
+  assert.deepEqual(by("removed"), [["Experience", "Intern · Brightpath"]]);
+  assert.deepEqual(diffContent(mine, mine), []);
+  // Contact details compare field by field: a new headline is one added line, not the whole block.
+  const withHeadline = JSON.parse(JSON.stringify(mine));
+  withHeadline.basics.headline = "Backend Developer";
+  assert.deepEqual(diffContent(mine, withHeadline).map((c) => [c.kind, c.where, c.after]), [["added", "Headline", "Backend Developer"]]);
 });
 
 test("copies get fresh IDs everywhere", () => {

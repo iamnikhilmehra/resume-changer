@@ -219,7 +219,8 @@ function ResumeCard({ resume, copies }: { resume: ResumeSummary; copies: ResumeS
           <Link href={`/resumes/${resume.id}`} className="block truncate font-semibold hover:underline">
             {resume.title}
           </Link>
-          <div className="truncate text-[13px] text-ink-3">
+          {/* Two lines, so the version at the end still shows on a narrow phone card. */}
+          <div className="line-clamp-2 text-[13px] text-ink-3">
             {resume.kind === "tailored" && resume.job ? `For ${resume.job.company ?? resume.job.role_title ?? "a job"} · ` : ""}
             Edited {timeAgo(resume.updated_at)} · v{resume.latest_version}
           </div>

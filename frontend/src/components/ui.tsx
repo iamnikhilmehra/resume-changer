@@ -491,6 +491,7 @@ export function Notice({ children, tone = "neutral", icon, className }: { childr
 export function NotFound({ what = "page" }: { what?: string }) {
   return (
     <div className="mx-auto grid max-w-md place-items-center py-24 text-center">
+      <title>{`${what[0].toUpperCase()}${what.slice(1)} not found · Resume Changer`}</title>
       <div className="sheet mb-8 h-40 w-32 rotate-[-4deg] p-4">
         <div className="h-2 w-16 rounded bg-rule" />
         <div className="mt-3 grid gap-1.5">

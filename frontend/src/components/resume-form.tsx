@@ -178,8 +178,10 @@ function TextField({
   max?: number;
 }) {
   const flagged = useFlagged(id);
+  const { flagsAt } = useForm();
   return (
-    <div className="min-w-0">
+    // In a row of fields, one with a note takes the whole row, so the note isn't squeezed into a column.
+    <div className={cx("min-w-0", flagsAt(id).length > 0 && "sm:col-span-full")}>
       <input
         id={id}
         type={type}

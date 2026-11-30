@@ -15,11 +15,18 @@ export default function TailorPage() {
   const { id } = useParams<{ id: string }>();
   const resume = useQuery({ queryKey: ["resume-meta", id], queryFn: () => api<{ resume: Resume }>(`/resumes/${id}`).then((r) => r.resume) });
   if (resume.error instanceof ApiError && resume.error.code === "not_found") return <NotFound what="resume" />;
-  if (resume.error) return <ErrorNote error={resume.error} />;
+  if (resume.error)
+    return (
+      <>
+        <title>Tailor to a job · Resume Changer</title>
+        <ErrorNote error={resume.error} />
+      </>
+    );
   // The form reads its draft from this device, so it renders only in the browser, after loading.
   if (!resume.data)
     return (
       <div className="mx-auto grid max-w-3xl gap-6">
+        <title>Tailor to a job · Resume Changer</title>
         <Skeleton className="h-14 w-2/3" />
         <Skeleton className="h-72" />
       </div>

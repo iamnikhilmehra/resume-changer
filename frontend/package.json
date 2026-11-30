@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --test src/lib/content.test.ts",
+    "test": "node --experimental-transform-types --no-warnings --test src/lib/*.test.ts",
     "types": "openapi-typescript ../docs/openapi.json -o src/lib/api-types.ts && node scripts/limits.mjs",
     "postinstall": "node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/pdf.worker.min.mjs')\""
   },

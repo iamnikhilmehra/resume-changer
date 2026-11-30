@@ -14,6 +14,7 @@ export default function LandingPage() {
   const start = me ? "/new" : "/signup?next=/new";
   return (
     <>
+      <title>Resume Changer · Fit your resume to the job</title>
       <PublicHeader />
       <main>
         <section className="mx-auto grid max-w-[1200px] items-center gap-14 overflow-x-clip px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
